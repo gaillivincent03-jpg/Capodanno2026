@@ -1,0 +1,678 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate } from './calcoli.js';
+
+const $ = (id) => document.getElementById(id);
+const configurato = !SUPABASE_URL.startsWith('INSERISCI');
+const sb = configurato ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const VISTE = ['home', 'accedi', 'nuova-password', 'modulo', 'missioni', 'organizzatori', 'gestisci-missioni', 'impostazioni', 'privacy'];
+const SOLO_ORGANIZZATORI = ['organizzatori', 'gestisci-missioni', 'impostazioni'];
+const ETICHETTE = { si: 'Sì', no: 'No', saluto: 'Solo saluto' };
+const STATI = { in_attesa: 'In attesa', approvato: 'Approvato', rifiutato: 'Rifiutato' };
+const STATI_MIO = {
+  in_attesa: '⏳ In attesa di approvazione da parte degli organizzatori.',
+  approvato: '✅ Approvato: ci vediamo alla festa!',
+  rifiutato: '❌ Non confermato: contatta gli organizzatori.',
+};
+const DA_CONFERMARE = 'Da confermare';
+const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const data = (iso) => new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' });
+
+let utente = null;
+let ruolo = null;
+let imp = null;
+let recupero = false;
+let modo = 'accedi';
+let risposteOrg = [];
+let statoMio = null; // stato della MIA risposta: decide se vedo le missioni
+
+// ── Messaggi ───────────────────────────────────────────────────────────────
+let timerAvviso;
+function avviso(testo, errore = false) {
+  const el = $('avviso');
+  el.textContent = testo;
+  el.classList.toggle('errore', errore);
+  el.hidden = false;
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => (el.hidden = true), 7000);
+}
+const TRADUZIONI = [
+  [/invalid login credentials/i, 'Email o password sbagliate.'],
+  [/already registered/i, 'Esiste già un account con questa email: accedi.'],
+  [/row-level security/i, 'Non è possibile: le modifiche sono chiuse (scadenza passata o iscrizioni chiuse).'],
+  [/password should be/i, 'La password deve avere almeno 8 caratteri.'],
+  [/rate limit|for security purposes/i, 'Troppi tentativi: riprova tra qualche minuto.'],
+  [/failed to fetch|network/i, 'Connessione assente: riprova.'],
+  [/duplicate key/i, 'Questa missione è già assegnata a questa persona.'],
+];
+function errore(e) {
+  const msg = e?.message ?? String(e);
+  avviso(TRADUZIONI.find(([re]) => re.test(msg))?.[1] ?? msg, true);
+}
+// Le chiamate Supabase restituiscono { data, error }: questa le trasforma in eccezioni.
+function ok({ data, error }) {
+  if (error) throw error;
+  return data;
+}
+// Con un modulo: il suo pulsante resta disattivato finché la richiesta non finisce (niente doppi invii).
+async function prova(fn, modulo) {
+  const b = modulo?.querySelector('[type="submit"]');
+  const testo = b?.textContent;
+  if (b) {
+    b.disabled = true;
+    b.textContent = 'Attendi…';
+  }
+  try {
+    await fn();
+  } catch (e) {
+    errore(e);
+  } finally {
+    if (b) {
+      b.disabled = false;
+      b.textContent = testo;
+    }
+  }
+}
+
+// ── Navigazione ────────────────────────────────────────────────────────────
+function mostra() {
+  let v = location.hash.slice(1);
+  if (recupero) v = 'nuova-password';
+  if (!VISTE.includes(v)) v = 'home';
+  const vede = {
+    ospite: configurato && !utente,
+    utente: !!utente,
+    organizzatore: ruolo === 'organizzatore',
+    missioni: !!utente && !!imp?.missioni_visibili && statoMio === 'approvato',
+  };
+  if ((v === 'modulo' || v === 'missioni') && !utente) v = 'accedi';
+  if (v === 'missioni' && !vede.missioni) v = 'modulo';
+  if (SOLO_ORGANIZZATORI.includes(v) && !vede.organizzatore) v = utente ? 'modulo' : 'accedi';
+  if (v === 'accedi' && utente) v = 'modulo';
+  if (!configurato && ['accedi', 'modulo', 'nuova-password'].includes(v)) v = 'home';
+
+  for (const s of document.querySelectorAll('.vista')) s.hidden = s.id !== 'v-' + v;
+  for (const el of document.querySelectorAll('[data-se]')) el.hidden = !vede[el.dataset.se];
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  $('cta').href = utente ? '#modulo' : '#accedi';
+  $('cta').textContent = utente ? 'Il mio modulo' : 'Registrati e conferma';
+  $('cta').hidden = !configurato;
+
+  if (v === 'modulo') prova(caricaModulo);
+  if (v === 'missioni') prova(caricaMissioni);
+  if (v === 'organizzatori') prova(caricaOrganizzatori);
+  if (v === 'gestisci-missioni') prova(caricaGestione);
+  if (v === 'impostazioni') prova(riempiImpostazioni);
+}
+addEventListener('hashchange', () => {
+  mostra();
+  scrollTo(0, 0);
+});
+
+// ── Home ───────────────────────────────────────────────────────────────────
+function aggiornaConto() {
+  const t = tempoMancante(MEZZANOTTE, new Date());
+  if (t.finito) {
+    $('conto').innerHTML = '<p class="buon-anno">Buon anno! 🎉</p>';
+    return false;
+  }
+  for (const k of ['giorni', 'ore', 'minuti', 'secondi']) $('c-' + k).textContent = String(t[k]).padStart(2, '0');
+  return true;
+}
+if (aggiornaConto()) {
+  const timer = setInterval(() => aggiornaConto() || clearInterval(timer), 1000);
+}
+
+// Orario e luogo: il database li dà solo ad approvati e organizzatori. Per tutti gli altri
+// (o se la richiesta fallisce) restano nascosti: nella pagina pubblica non c'è scritto niente.
+let riservato = null;
+async function caricaRiservato() {
+  const { data } = utente ? await sb.from('riservato').select('*').maybeSingle() : { data: null };
+  riservato = data ?? null;
+  const vede = !!riservato;
+  $('bloccato').hidden = vede;
+  $('conto').hidden = !vede;
+  $('ci-vediamo').hidden = !vede;
+  $('ci-vediamo').textContent = riservato?.orario ? `Ci vediamo dalle ${riservato.orario}` : 'Orario da confermare';
+  $('sopra').textContent = riservato?.luogo || 'Festa privata';
+  if (vede) $('i-luogo').textContent = riservato.luogo || DA_CONFERMARE;
+  else $('i-luogo').replaceChildren(elemento('span', '🔒'), ' Visibile dopo l’approvazione');
+  $('i-luogo').firstElementChild?.setAttribute('aria-hidden', 'true');
+  const la = Number(riservato?.latitudine);
+  const lo = Number(riservato?.longitudine);
+  const mappa = vede && riservato.latitudine != null && riservato.longitudine != null;
+  $('i-mappa').hidden = $('i-maps').hidden = !mappa;
+  if (mappa) {
+    $('i-mappa').src = `https://www.openstreetmap.org/export/embed.html?bbox=${lo - 0.008}%2C${la - 0.004}%2C${lo + 0.008}%2C${la + 0.004}&layer=mapnik&marker=${la}%2C${lo}`;
+    $('i-maps').href = `https://www.google.com/maps/search/?api=1&query=${la},${lo}`;
+  } else {
+    $('i-mappa').removeAttribute('src');
+    $('i-maps').removeAttribute('href');
+  }
+}
+
+async function caricaImpostazioni() {
+  if (configurato) imp = ok(await sb.from('impostazioni').select('*').single());
+  const n = configurato ? ok(await sb.rpc('numero_partecipanti')) : 0;
+  const q = quotaPerPersona(imp?.costo_totale, n);
+  $('i-quota').textContent = q ? `Circa ${euro.format(q)} a testa, con ${n} confermati finora` : `${DA_CONFERMARE}: dipende da quanti saremo`;
+  $('i-tema').textContent = imp?.tema || DA_CONFERMARE;
+  const righe = (imp?.attivita ?? '').split('\n').map((r) => r.trim()).filter(Boolean);
+  const box = $('i-attivita');
+  box.replaceChildren();
+  if (righe.length) {
+    const ul = document.createElement('ul');
+    for (const r of righe) ul.append(Object.assign(document.createElement('li'), { textContent: r }));
+    box.append(ul);
+  } else {
+    box.append(Object.assign(document.createElement('p'), { textContent: `${DA_CONFERMARE}: le scriviamo a breve` }));
+  }
+}
+const impostazioniPronte = caricaImpostazioni().catch(errore);
+
+// ── Accesso ────────────────────────────────────────────────────────────────
+function impostaModo(nuovo) {
+  modo = nuovo;
+  const reg = modo === 'registrati';
+  $('t-accedi').textContent = reg ? 'Registrati' : 'Accedi';
+  $('f-accedi').querySelector('button').textContent = reg ? 'Crea account' : 'Accedi';
+  $('f-accedi').password.autocomplete = reg ? 'new-password' : 'current-password';
+  $('vai-registrati').hidden = reg;
+  $('vai-accedi').hidden = !reg;
+}
+$('vai-registrati').onclick = () => impostaModo('registrati');
+$('vai-accedi').onclick = () => impostaModo('accedi');
+
+$('f-accedi').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const credenziali = { email: f.email.value.trim(), password: f.password.value };
+  prova(async () => {
+    if (modo === 'registrati') {
+      const d = ok(await sb.auth.signUp(credenziali));
+      if (!d.session) return avviso('Ti abbiamo mandato un’email: apri il link per confermare l’account.');
+      avviso('Account creato! Ora compila il modulo.');
+    } else {
+      ok(await sb.auth.signInWithPassword(credenziali));
+    }
+    f.reset();
+    location.hash = '#modulo';
+  }, f);
+};
+
+$('dimenticata').onclick = () => {
+  const email = $('f-accedi').email.value.trim();
+  if (!email) {
+    $('f-accedi').email.focus();
+    return avviso('Scrivi prima la tua email qui sopra.', true);
+  }
+  prova(async () => {
+    ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+    avviso('Se l’email è registrata, ti arriva un link per scegliere una nuova password.');
+  });
+};
+
+$('f-nuova-password').onsubmit = (e) => {
+  e.preventDefault();
+  if (!e.target.reportValidity()) return;
+  prova(async () => {
+    ok(await sb.auth.updateUser({ password: e.target.password.value }));
+    recupero = false;
+    e.target.reset();
+    avviso('Password cambiata.');
+    location.hash = '#modulo';
+    mostra();
+  }, e.target);
+};
+
+$('esci').onclick = () =>
+  prova(async () => {
+    ok(await sb.auth.signOut());
+    location.hash = '#home';
+  });
+
+async function aggiornaUtente(u) {
+  utente = u;
+  ruolo = null;
+  statoMio = null;
+  if (u) {
+    const [p, r] = await Promise.all([
+      sb.from('profili').select('ruolo').eq('id', u.id).maybeSingle().then(ok),
+      sb.from('risposte').select('stato').eq('user_id', u.id).maybeSingle().then(ok),
+    ]);
+    ruolo = p?.ruolo ?? 'ospite';
+    statoMio = r?.stato ?? null;
+  }
+  await Promise.all([impostazioniPronte, caricaRiservato()]);
+  mostra();
+}
+if (configurato) {
+  sb.auth.onAuthStateChange((evento, sessione) => {
+    if (evento === 'PASSWORD_RECOVERY') recupero = true;
+    // Mai chiamare Supabase dentro questo callback (si blocca): rimando al giro successivo.
+    setTimeout(() => aggiornaUtente(sessione?.user ?? null).catch(errore), 0);
+  });
+} else {
+  avviso('Sito non ancora collegato al database: compila config.js (vedi README).', true);
+  mostra();
+}
+
+// ── Il mio modulo ──────────────────────────────────────────────────────────
+async function caricaModulo() {
+  await impostazioniPronte;
+  const f = $('f-modulo');
+  $('m-email').value = utente.email;
+  const r = ok(await sb.from('risposte').select('*').eq('user_id', utente.id).maybeSingle());
+  f.nome_cognome.value = r?.nome_cognome ?? '';
+  f.partecipa.value = r?.partecipa ?? '';
+  f.allergie.value = r?.allergie ?? '';
+  f.proposte.value = r?.proposte ?? '';
+  f.consenso.checked = !!r;
+  statoMio = r?.stato ?? null;
+  $('m-approvazione').hidden = !r;
+  $('m-approvazione').className = 'etichetta ' + (r?.stato ?? '');
+  $('m-approvazione').textContent = r ? STATI_MIO[r.stato] : '';
+  const aperto = modificheAperte(imp, new Date());
+  $('m-campi').disabled = !aperto;
+  $('cancella-risposta').hidden = !r;
+  let stato = r ? `Risposta salvata il ${data(r.aggiornato_il)}.` : 'Non hai ancora risposto.';
+  if (!aperto) stato += ' Le modifiche sono chiuse.';
+  else if (imp?.scadenza_modifiche) stato += ` Puoi modificarla fino al ${data(imp.scadenza_modifiche)}.`;
+  $('m-stato').textContent = stato;
+}
+
+$('f-modulo').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  prova(async () => {
+    ok(
+      await sb.from('risposte').upsert({
+        user_id: utente.id,
+        nome_cognome: f.nome_cognome.value.trim(),
+        partecipa: f.partecipa.value,
+        allergie: f.allergie.value.trim(),
+        proposte: f.proposte.value.trim(),
+      })
+    );
+    avviso('Risposta salvata 🎉');
+    await Promise.all([caricaModulo(), caricaImpostazioni()]);
+  }, f);
+};
+
+$('cancella-risposta').onclick = () => {
+  if (!confirm('Cancellare la tua risposta? Non verrai più contato tra i presenti.')) return;
+  prova(async () => {
+    ok(await sb.from('risposte').delete().eq('user_id', utente.id));
+    avviso('Risposta cancellata.');
+    await Promise.all([caricaModulo(), caricaImpostazioni()]);
+  });
+};
+
+$('cancella-account').onclick = () => {
+  if (!confirm('Cancellare account e risposta? Non si torna indietro.')) return;
+  prova(async () => {
+    ok(await sb.rpc('cancella_account'));
+    await sb.auth.signOut({ scope: 'local' });
+    avviso('Account cancellato.');
+    location.hash = '#home';
+  });
+};
+
+// ── Organizzatori ──────────────────────────────────────────────────────────
+function riga(celle) {
+  const tr = document.createElement('tr');
+  for (const c of celle) {
+    const td = document.createElement('td');
+    if (c instanceof Node) td.append(c);
+    else td.textContent = c ?? '';
+    tr.append(td);
+  }
+  return tr;
+}
+const NESSUNA = /^(nessun[ao]?|niente|no|-|\/)\.?$/i;
+function bottone(testo, tipo, onclick) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: `bottone piccolo ${tipo || 'secondario'}`, textContent: testo });
+  b.onclick = onclick;
+  return b;
+}
+const elemento = (tag, testo, classe = '') => Object.assign(document.createElement(tag), { textContent: testo, className: classe });
+
+async function caricaOrganizzatori() {
+  await impostazioniPronte;
+  const [risp, profili] = await Promise.all([
+    sb.from('risposte').select('*, profili(email)').order('nome_cognome').then(ok),
+    sb.from('profili').select('id, email, ruolo').order('email').then(ok),
+  ]);
+  risposteOrg = risp;
+  const c = conteggi(risp);
+  $('o-si').textContent = c.si;
+  $('o-attesa').textContent = c.attesa;
+  $('o-saluto').textContent = c.saluto;
+  $('o-no').textContent = c.no;
+  const q = quotaPerPersona(imp?.costo_totale, c.si);
+  $('o-quota').textContent = q ? euro.format(q) : '–';
+
+  $('o-risposte').replaceChildren(
+    ...risp.map((r) => {
+      const azioni = document.createElement('div');
+      azioni.className = 'riga-bottoni';
+      for (const [stato, testo] of [['approvato', 'Approva'], ['rifiutato', 'Rifiuta']]) {
+        if (r.stato === stato) continue;
+        const b = bottone(testo, stato === 'rifiutato' ? 'pericolo' : '', () =>
+          prova(async () => {
+            ok(await sb.from('risposte').update({ stato }).eq('user_id', r.user_id));
+            avviso(`${r.nome_cognome}: ${STATI[stato].toLowerCase()}.`);
+            if (r.user_id === utente.id) {
+              statoMio = stato;
+              await caricaRiservato();
+            }
+            await Promise.all([caricaOrganizzatori(), caricaImpostazioni()]);
+          })
+        );
+        b.setAttribute('aria-label', `${testo} ${r.nome_cognome}`);
+        azioni.append(b);
+      }
+      const stato = Object.assign(document.createElement('span'), { className: 'etichetta ' + r.stato, textContent: STATI[r.stato] });
+      const tr = riga([r.nome_cognome, r.profili?.email, ETICHETTE[r.partecipa], stato, r.allergie, r.proposte, data(r.aggiornato_il), azioni]);
+      return tr;
+    })
+  );
+  const allergie = risp.filter((r) => r.stato === 'approvato' && r.partecipa !== 'no' && !NESSUNA.test(r.allergie.trim()));
+  $('o-allergie').replaceChildren(
+    ...(allergie.length
+      ? allergie.map((r) => Object.assign(document.createElement('li'), { textContent: `${r.nome_cognome}: ${r.allergie}` }))
+      : [Object.assign(document.createElement('li'), { textContent: 'Nessuna segnalata.' })])
+  );
+  $('o-profili').replaceChildren(
+    ...profili.map((p) => {
+      const b = Object.assign(document.createElement('button'), {
+        type: 'button',
+        className: 'bottone piccolo secondario',
+        textContent: p.ruolo === 'organizzatore' ? 'Rendi ospite' : 'Rendi organizzatore',
+        disabled: p.id === utente.id, // non ci si toglie il ruolo da soli
+      });
+      b.onclick = () =>
+        prova(async () => {
+          const nuovo = p.ruolo === 'organizzatore' ? 'ospite' : 'organizzatore';
+          ok(await sb.from('profili').update({ ruolo: nuovo }).eq('id', p.id));
+          avviso(`${p.email} ora è ${nuovo}.`);
+          await caricaOrganizzatori();
+        });
+      return riga([p.email, p.ruolo, b]);
+    })
+  );
+}
+
+$('esporta').onclick = () => {
+  const righe = [['Nome e Cognome', 'Email', 'Partecipa', 'Stato', 'Allergie/Intolleranze', 'Proposte', 'Aggiornato']];
+  for (const r of risposteOrg)
+    righe.push([r.nome_cognome, r.profili?.email, ETICHETTE[r.partecipa], STATI[r.stato], r.allergie, r.proposte, data(r.aggiornato_il)]);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv(righe)], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'capodanno-risposte.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+// ── Impostazioni ───────────────────────────────────────────────────────────
+const aLocale = (iso) => {
+  const d = new Date(iso);
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+async function riempiImpostazioni() {
+  await impostazioniPronte;
+  const f = $('f-impostazioni');
+  f.orario.value = riservato?.orario ?? '';
+  f.luogo.value = riservato?.luogo ?? '';
+  f.coordinate.value = riservato?.latitudine != null ? `${riservato.latitudine}, ${riservato.longitudine}` : '';
+  f.costo_totale.value = imp.costo_totale ?? '';
+  f.tema.value = imp.tema;
+  f.attivita.value = imp.attivita;
+  f.scadenza_modifiche.value = imp.scadenza_modifiche ? aLocale(imp.scadenza_modifiche) : '';
+  f.iscrizioni_aperte.checked = imp.iscrizioni_aperte;
+  f.missioni_visibili.checked = imp.missioni_visibili;
+  f.classifica_visibile.checked = imp.classifica_visibile;
+}
+
+$('f-impostazioni').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  prova(async () => {
+    const coordinate = leggiCoordinate(f.coordinate.value);
+    const salvate = ok(
+      await sb
+        .from('impostazioni')
+        .update({
+          costo_totale: f.costo_totale.value === '' ? null : Number(f.costo_totale.value),
+          tema: f.tema.value.trim(),
+          attivita: f.attivita.value.trim(),
+          scadenza_modifiche: f.scadenza_modifiche.value ? new Date(f.scadenza_modifiche.value).toISOString() : null,
+          iscrizioni_aperte: f.iscrizioni_aperte.checked,
+          missioni_visibili: f.missioni_visibili.checked,
+          classifica_visibile: f.classifica_visibile.checked,
+        })
+        .eq('id', 1)
+        .select()
+    );
+    if (!salvate.length) throw new Error('Non hai i permessi per modificare le impostazioni.');
+    ok(await sb.from('riservato').update({ orario: f.orario.value.trim(), luogo: f.luogo.value.trim(), ...coordinate }).eq('id', 1));
+    await caricaRiservato();
+    await caricaImpostazioni();
+    mostra(); // il link "Missioni" può comparire o sparire
+    avviso('Impostazioni salvate.');
+  }, f);
+};
+
+// ── Missioni: vista del partecipante ───────────────────────────────────────
+function mostraClassifica(ol, righe) {
+  ol.replaceChildren(
+    ...(righe.length ? righe.map((r) => elemento('li', `${r.nome} — ${r.punti} punti`)) : [elemento('li', 'Ancora nessuno in gara.')])
+  );
+}
+
+async function caricaMissioni() {
+  await impostazioniPronte;
+  const [mie, classifica] = await Promise.all([
+    sb.from('assegnazioni').select('id, completata, missioni(titolo, descrizione, punti)').eq('user_id', utente.id).order('id').then(ok),
+    imp?.classifica_visibile ? sb.rpc('classifica').then(ok) : [],
+  ]);
+  $('mm-elenco').replaceChildren(
+    ...(mie.length
+      ? mie.map((a) => {
+          const li = elemento('li', '', a.completata ? 'fatta' : '');
+          li.append(
+            elemento('h2', a.missioni.titolo),
+            elemento('p', a.missioni.descrizione),
+            elemento('p', `${a.completata ? '✅ Completata' : '🎯 Da fare'} · ${a.missioni.punti} punti`, 'nota')
+          );
+          return li;
+        })
+      : [elemento('li', 'Per ora nessuna missione: torna più tardi!')])
+  );
+  $('mm-classifica-box').hidden = !imp?.classifica_visibile;
+  mostraClassifica($('mm-classifica'), classifica);
+}
+
+// ── Missioni: gestione degli organizzatori ─────────────────────────────────
+let modificaId = null;
+let catalogo = [];
+
+function impostaModificaMissione(m) {
+  const f = $('f-missione');
+  modificaId = m?.id ?? null;
+  f.titolo.value = m?.titolo ?? '';
+  f.descrizione.value = m?.descrizione ?? '';
+  f.punti.value = m?.punti ?? 1;
+  $('gm-titolo-form').textContent = m ? 'Modifica missione' : 'Nuova missione';
+  $('annulla-modifica').hidden = !m;
+  if (m) f.titolo.focus();
+}
+$('annulla-modifica').onclick = () => impostaModificaMissione(null);
+
+async function caricaGestione() {
+  await impostazioniPronte;
+  const [missioni, persone, assegnazioni, classifica] = await Promise.all([
+    sb.from('missioni').select('*').order('id').then(ok),
+    sb.from('risposte').select('user_id, nome_cognome').eq('stato', 'approvato').eq('partecipa', 'si').order('nome_cognome').then(ok),
+    sb.from('assegnazioni').select('id, user_id, missione_id, completata').order('id').then(ok),
+    sb.rpc('classifica').then(ok),
+  ]);
+  catalogo = missioni;
+  const perId = new Map(missioni.map((m) => [m.id, m]));
+  $('gm-stato').textContent = imp?.missioni_visibili
+    ? 'Le missioni sono visibili ai partecipanti.'
+    : 'Le missioni sono nascoste ai partecipanti: accendile da Impostazioni quando sono pronte.';
+
+  $('gm-catalogo').replaceChildren(
+    ...(missioni.length
+      ? missioni.map((m) => {
+          const testo = document.createElement('div');
+          testo.append(elemento('b', m.titolo), elemento('p', m.descrizione, 'nota'));
+          const azioni = document.createElement('div');
+          azioni.className = 'riga-bottoni';
+          azioni.append(
+            bottone('Modifica', '', () => impostaModificaMissione(m)),
+            bottone('Elimina', 'pericolo', () => {
+              if (!confirm(`Eliminare «${m.titolo}»? Verrà tolta anche a chi l'ha assegnata.`)) return;
+              prova(async () => {
+                ok(await sb.from('missioni').delete().eq('id', m.id));
+                if (modificaId === m.id) impostaModificaMissione(null);
+                await caricaGestione();
+              });
+            })
+          );
+          return riga([testo, m.punti, azioni]);
+        })
+      : [riga(['Nessuna missione: creane una qui sopra.', '', ''])])
+  );
+
+  $('gm-persone').replaceChildren(
+    ...(persone.length
+      ? persone.map((p) => {
+          const sue = assegnazioni.filter((a) => a.user_id === p.user_id);
+          const scheda = elemento('article', '', 'scheda');
+          const punti = puntiTotali(sue.map((a) => ({ completata: a.completata, punti: perId.get(a.missione_id)?.punti })));
+          scheda.append(elemento('h3', p.nome_cognome), elemento('p', `${punti} punti`, 'nota'));
+          const ul = elemento('ul', '', 'assegnate');
+          for (const a of sue) {
+            const m = perId.get(a.missione_id);
+            const li = document.createElement('li');
+            const etichetta = elemento('label', '', 'spunta');
+            const casella = Object.assign(document.createElement('input'), { type: 'checkbox', checked: a.completata });
+            casella.onchange = () =>
+              prova(async () => {
+                ok(await sb.from('assegnazioni').update({ completata: casella.checked }).eq('id', a.id));
+                await caricaGestione();
+              });
+            etichetta.append(casella, elemento('span', `${m.titolo} (${m.punti} p.)`));
+            const togli = bottone('✕', 'pericolo', () => {
+              if (!confirm(`Togliere «${m.titolo}» a ${p.nome_cognome}?`)) return;
+              prova(async () => {
+                ok(await sb.from('assegnazioni').delete().eq('id', a.id));
+                await caricaGestione();
+              });
+            });
+            togli.setAttribute('aria-label', `Togli «${m.titolo}» a ${p.nome_cognome}`);
+            li.append(etichetta, togli);
+            ul.append(li);
+          }
+          scheda.append(ul);
+          const libere = missioni.filter((m) => !sue.some((a) => a.missione_id === m.id));
+          if (libere.length) {
+            const scelta = document.createElement('select');
+            scelta.setAttribute('aria-label', `Missione da assegnare a ${p.nome_cognome}`);
+            scelta.append(new Option('Aggiungi missione…', ''), ...libere.map((m) => new Option(`${m.titolo} (${m.punti} p.)`, m.id)));
+            const assegna = bottone('Assegna', '', () => {
+              if (!scelta.value) return scelta.focus();
+              prova(async () => {
+                ok(await sb.from('assegnazioni').insert({ missione_id: Number(scelta.value), user_id: p.user_id }));
+                await caricaGestione();
+              });
+            });
+            const riga2 = elemento('div', '', 'riga-bottoni');
+            riga2.append(scelta, assegna);
+            scheda.append(riga2);
+          }
+          return scheda;
+        })
+      : [elemento('p', 'Nessun partecipante approvato con «Sì»: approvali dalla pagina Organizzatori.', 'nota')])
+  );
+  mostraClassifica($('gm-classifica'), classifica);
+}
+
+$('f-missione').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const dati = { titolo: f.titolo.value.trim(), descrizione: f.descrizione.value.trim(), punti: Number(f.punti.value) };
+  prova(async () => {
+    if (modificaId) ok(await sb.from('missioni').update(dati).eq('id', modificaId));
+    else ok(await sb.from('missioni').insert(dati));
+    avviso(modificaId ? 'Missione aggiornata.' : 'Missione creata.');
+    impostaModificaMissione(null);
+    await caricaGestione();
+  }, f);
+};
+
+// ── Fuochi d'artificio (leggeri, spenti con "riduci movimento") ────────────
+(function fuochi() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = $('fuochi');
+  const ctx = cv.getContext('2d');
+  const scintille = [];
+  const colori = ['#f5d27a', '#ffffff', '#e8b64c', '#ffe9a8'];
+  const adatta = () => {
+    cv.width = innerWidth;
+    cv.height = innerHeight;
+  };
+  adatta();
+  addEventListener('resize', adatta);
+  let ultimo = 0;
+  function giro(t) {
+    if (attivi && t - ultimo > 1400) {
+      ultimo = t;
+      const x = cv.width * (0.15 + Math.random() * 0.7);
+      const y = cv.height * (0.1 + Math.random() * 0.35);
+      const colore = colori[Math.floor(Math.random() * colori.length)];
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const v = 1 + Math.random() * 2;
+        scintille.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vita: 1, colore });
+      }
+    }
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (let i = scintille.length - 1; i >= 0; i--) {
+      const s = scintille[i];
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vy += 0.02;
+      s.vita -= 0.012;
+      if (s.vita <= 0) {
+        scintille.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = s.vita;
+      ctx.fillStyle = s.colore;
+      ctx.fillRect(s.x, s.y, 2, 2);
+    }
+    if (attivi || scintille.length) requestAnimationFrame(giro);
+    else ctx.clearRect(0, 0, cv.width, cv.height);
+  }
+  let attivi = true;
+  const bottone = $('ferma-fuochi');
+  bottone.hidden = false;
+  bottone.onclick = () => {
+    attivi = !attivi;
+    bottone.textContent = attivi ? 'Ferma fuochi' : 'Riprendi fuochi';
+    if (attivi && !scintille.length) requestAnimationFrame(giro);
+  };
+  requestAnimationFrame(giro);
+})();

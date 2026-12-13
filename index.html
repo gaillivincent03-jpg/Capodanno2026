@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0f">
+  <title>Capodanno 2026/2027</title>
+  <meta name="description" content="Festa di Capodanno 2026/2027: registrati e conferma la tua presenza.">
+  <meta property="og:title" content="Capodanno 2026/2027">
+  <meta property="og:description" content="Registrati e conferma la tua presenza.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎆</text></svg>">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://xmmmvgzpzllkwlrkwdnn.supabase.co" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <canvas id="fuochi" aria-hidden="true"></canvas>
+  <a class="salta" href="#contenuto">Vai al contenuto</a>
+
+  <header class="barra">
+    <a class="logo" href="#home"><span aria-hidden="true">🥂</span> Capodanno</a>
+    <nav aria-label="Menu principale">
+      <a href="#home">Home</a>
+      <a href="#accedi" data-se="ospite">Accedi</a>
+      <a href="#modulo" data-se="utente">Il mio modulo</a>
+      <a href="#missioni" data-se="missioni">Missioni</a>
+      <a href="#organizzatori" data-se="organizzatore">Organizzatori</a>
+      <a href="#gestisci-missioni" data-se="organizzatore">Gestisci missioni</a>
+      <a href="#impostazioni" data-se="organizzatore">Impostazioni</a>
+      <button type="button" id="esci" class="link" data-se="utente">Esci</button>
+    </nav>
+  </header>
+
+  <p id="avviso" class="avviso" role="status" aria-live="polite" hidden></p>
+
+  <main id="contenuto">
+    <!-- HOME -->
+    <section id="v-home" class="vista">
+      <div class="hero">
+        <p class="sopra" id="sopra">Festa privata</p>
+        <h1>Capodanno <span class="oro">2026/2027</span></h1>
+        <p class="lucchetto" id="bloccato"><span aria-hidden="true">🔒</span> Data, ora e luogo sono visibili dopo l'approvazione degli organizzatori.</p>
+        <div class="conto" id="conto" aria-live="off" hidden>
+          <div><b id="c-giorni">–</b><span>giorni</span></div>
+          <div><b id="c-ore">–</b><span>ore</span></div>
+          <div><b id="c-minuti">–</b><span>minuti</span></div>
+          <div><b id="c-secondi">–</b><span>secondi</span></div>
+        </div>
+        <p class="sotto" id="ci-vediamo" hidden></p>
+        <a class="bottone" id="cta" href="#accedi">Registrati e conferma</a>
+      </div>
+
+      <div class="schede">
+        <article class="scheda">
+          <h2><span aria-hidden="true">📍</span> Dove</h2>
+          <p id="i-luogo"><span aria-hidden="true">🔒</span> Visibile dopo l'approvazione</p>
+          <iframe class="mappa" id="i-mappa" title="Mappa del luogo della festa" loading="lazy" hidden></iframe>
+          <a class="bottone secondario" id="i-maps" target="_blank" rel="noopener" hidden>Apri in Google Maps</a>
+        </article>
+        <article class="scheda">
+          <h2><span aria-hidden="true">💶</span> Quota</h2>
+          <p id="i-quota"></p>
+        </article>
+        <article class="scheda">
+          <h2><span aria-hidden="true">🎭</span> Tema</h2>
+          <p id="i-tema"></p>
+        </article>
+        <article class="scheda larga">
+          <h2><span aria-hidden="true">🎲</span> Attività</h2>
+          <div id="i-attivita"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ACCEDI / REGISTRATI -->
+    <section id="v-accedi" class="vista" hidden>
+      <div class="pannello stretto">
+        <h1 id="t-accedi">Accedi</h1>
+        <form id="f-accedi" novalidate>
+          <label>Email
+            <input name="email" type="email" autocomplete="email" spellcheck="false" required>
+          </label>
+          <label>Password
+            <input name="password" type="password" autocomplete="current-password" minlength="8" required>
+          </label>
+          <button class="bottone" type="submit">Accedi</button>
+        </form>
+        <p class="alterna">
+          <button type="button" class="link" id="vai-registrati">Non hai un account? Registrati</button>
+          <button type="button" class="link" id="vai-accedi" hidden>Hai già un account? Accedi</button>
+          <button type="button" class="link" id="dimenticata">Password dimenticata?</button>
+        </p>
+      </div>
+    </section>
+
+    <!-- NUOVA PASSWORD (dal link nell'email) -->
+    <section id="v-nuova-password" class="vista" hidden>
+      <div class="pannello stretto">
+        <h1>Nuova password</h1>
+        <form id="f-nuova-password">
+          <label>Nuova password (almeno 8 caratteri)
+            <input name="password" type="password" autocomplete="new-password" minlength="8" required>
+          </label>
+          <button class="bottone" type="submit">Salva password</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- MODULO -->
+    <section id="v-modulo" class="vista" hidden>
+      <div class="pannello">
+        <h1>Il mio modulo</h1>
+        <p class="etichetta" id="m-approvazione" hidden></p>
+        <p class="nota" id="m-stato"></p>
+        <form id="f-modulo">
+          <fieldset id="m-campi">
+            <label>Email
+              <input id="m-email" type="email" readonly>
+            </label>
+            <label>Nome e Cognome *
+              <input name="nome_cognome" autocomplete="name" minlength="2" maxlength="100" required>
+            </label>
+            <label>Partecipi? *
+              <select name="partecipa" required>
+                <option value="">Scegli…</option>
+                <option value="si">Sì</option>
+                <option value="no">No</option>
+                <option value="saluto">Passo solo a salutare</option>
+              </select>
+            </label>
+            <label>Allergie/Intolleranze * <small>(scrivi «nessuna» se non ne hai)</small>
+              <input name="allergie" maxlength="500" autocomplete="off" required>
+            </label>
+            <label>Proposte di attività da fare durante la serata
+              <textarea name="proposte" rows="3" maxlength="1000" autocomplete="off"></textarea>
+            </label>
+            <label class="spunta">
+              <input name="consenso" type="checkbox" required>
+              <span>Acconsento al trattamento dei miei dati, comprese allergie e intolleranze, come descritto nell'<a href="#privacy">informativa privacy</a>. *</span>
+            </label>
+            <button class="bottone" type="submit">Salva risposta</button>
+          </fieldset>
+        </form>
+        <details class="zona-rossa">
+          <summary>Cancella i miei dati</summary>
+          <p>Puoi cancellare solo la risposta o l'intero account. Non si torna indietro.</p>
+          <button type="button" class="bottone pericolo" id="cancella-risposta">Cancella la mia risposta</button>
+          <button type="button" class="bottone pericolo" id="cancella-account">Cancella il mio account</button>
+        </details>
+      </div>
+    </section>
+
+    <!-- ORGANIZZATORI -->
+    <section id="v-organizzatori" class="vista" hidden>
+      <div class="pannello">
+        <h1>Organizzatori</h1>
+        <div class="numeri">
+          <div><b id="o-si">0</b><span>Sì approvati</span></div>
+          <div><b id="o-attesa">0</b><span>In attesa</span></div>
+          <div><b id="o-saluto">0</b><span>Solo saluto</span></div>
+          <div><b id="o-no">0</b><span>No</span></div>
+          <div><b id="o-quota">–</b><span>Quota a testa</span></div>
+        </div>
+        <button type="button" class="bottone secondario" id="esporta">Scarica CSV (Excel)</button>
+
+        <h2>Risposte</h2>
+        <div class="tabella"><table>
+          <thead><tr><th>Nome</th><th>Email</th><th>Partecipa</th><th>Stato</th><th>Allergie</th><th>Proposte</th><th>Aggiornato</th><th><span class="sr">Azioni</span></th></tr></thead>
+          <tbody id="o-risposte"></tbody>
+        </table></div>
+
+        <h2>Allergie e intolleranze degli approvati (per il cibo)</h2>
+        <ul id="o-allergie"></ul>
+
+        <h2>Account registrati</h2>
+        <div class="tabella"><table>
+          <thead><tr><th>Email</th><th>Ruolo</th><th><span class="sr">Azione</span></th></tr></thead>
+          <tbody id="o-profili"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- MISSIONI (partecipante) -->
+    <section id="v-missioni" class="vista" hidden>
+      <div class="pannello">
+        <h1><span aria-hidden="true">🕵️</span> Le mie missioni segrete</h1>
+        <p class="nota">Non dirle a nessuno! Sono gli organizzatori a segnarle come completate.</p>
+        <ul class="missioni" id="mm-elenco"></ul>
+        <div id="mm-classifica-box" hidden>
+          <h2>Classifica</h2>
+          <ol class="classifica" id="mm-classifica"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- GESTISCI MISSIONI (organizzatori) -->
+    <section id="v-gestisci-missioni" class="vista" hidden>
+      <div class="pannello">
+        <h1>Gestisci missioni</h1>
+        <p class="nota" id="gm-stato"></p>
+
+        <h2 id="gm-titolo-form">Nuova missione</h2>
+        <form id="f-missione" autocomplete="off">
+          <label>Titolo *
+            <input name="titolo" maxlength="150" required>
+          </label>
+          <label>Descrizione
+            <textarea name="descrizione" rows="3" maxlength="2000"></textarea>
+          </label>
+          <label>Punti *
+            <input name="punti" type="number" inputmode="numeric" min="0" max="1000" step="1" value="1" required>
+          </label>
+          <div class="riga-bottoni">
+            <button class="bottone" type="submit">Salva missione</button>
+            <button class="bottone secondario" type="button" id="annulla-modifica" hidden>Annulla modifica</button>
+          </div>
+        </form>
+
+        <h2>Catalogo</h2>
+        <div class="tabella"><table>
+          <thead><tr><th>Missione</th><th>Punti</th><th><span class="sr">Azioni</span></th></tr></thead>
+          <tbody id="gm-catalogo"></tbody>
+        </table></div>
+
+        <h2>Assegnazioni <small class="nota">(solo chi è approvato e ha detto Sì)</small></h2>
+        <div class="schede" id="gm-persone"></div>
+
+        <h2>Classifica</h2>
+        <ol class="classifica" id="gm-classifica"></ol>
+      </div>
+    </section>
+
+    <!-- IMPOSTAZIONI -->
+    <section id="v-impostazioni" class="vista" hidden>
+      <div class="pannello">
+        <h1>Impostazioni</h1>
+        <p class="nota">I campi lasciati vuoti compaiono sulla Home come «da confermare».</p>
+        <form id="f-impostazioni" autocomplete="off">
+          <fieldset class="riservato">
+            <legend>Visibili solo agli approvati</legend>
+            <label>Orario
+              <input name="orario" maxlength="100" placeholder="es. 1:30/2:00…">
+            </label>
+            <label>Luogo
+              <input name="luogo" maxlength="200" placeholder="es. nome del posto…">
+            </label>
+            <label>Coordinate <small>(latitudine, longitudine: da Google Maps, tasto destro sul punto)</small>
+              <input name="coordinate" inputmode="decimal" placeholder="es. 41.902782, 12.496366…">
+            </label>
+          </fieldset>
+          <label>Costo totale della festa (€) <small>La quota a testa = costo ÷ numero di «Sì» approvati</small>
+            <input name="costo_totale" type="number" inputmode="decimal" min="0" step="0.01">
+          </label>
+          <label>Tema
+            <input name="tema" maxlength="300">
+          </label>
+          <label>Attività <small>(una per riga)</small>
+            <textarea name="attivita" rows="5" maxlength="3000"></textarea>
+          </label>
+          <label>Ultimo momento per modificare le risposte <small>(vuoto = nessun limite)</small>
+            <input name="scadenza_modifiche" type="datetime-local">
+          </label>
+          <label class="spunta">
+            <input name="iscrizioni_aperte" type="checkbox">
+            <span>Iscrizioni aperte</span>
+          </label>
+          <label class="spunta">
+            <input name="missioni_visibili" type="checkbox">
+            <span>Mostra le missioni ai partecipanti</span>
+          </label>
+          <label class="spunta">
+            <input name="classifica_visibile" type="checkbox">
+            <span>Mostra la classifica ai partecipanti</span>
+          </label>
+          <button class="bottone" type="submit">Salva impostazioni</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section id="v-privacy" class="vista" hidden>
+      <div class="pannello">
+        <h1>Informativa privacy</h1>
+        <p><b>Chi tratta i dati:</b> gli organizzatori della festa di Capodanno 2026/2027.</p>
+        <p><b>Quali dati:</b> email, nome e cognome, se partecipi, allergie/intolleranze, proposte di attività e, durante la serata, le missioni che ti assegniamo e i punti.</p>
+        <p><b>Perché:</b> solo per organizzare la festa: contare i presenti, dividere la quota e preparare cibo sicuro per tutti.</p>
+        <p><b>Allergie e intolleranze</b> sono dati sulla salute: li trattiamo solo con il tuo consenso esplicito, li vedono solo gli organizzatori e servono solo per il cibo.</p>
+        <p><b>Dove:</b> i dati sono salvati su Supabase, con server nell'Unione Europea (Irlanda). Non li diamo a nessun altro.</p>
+        <p><b>Per quanto:</b> fino al 31 gennaio 2027, poi cancelliamo tutto.</p>
+        <p><b>I tuoi diritti:</b> puoi vedere, correggere o cancellare i tuoi dati in qualsiasi momento da «Il mio modulo», oppure chiedere agli organizzatori. Puoi anche presentare reclamo al Garante per la protezione dei dati personali.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="piede">
+    <a href="#privacy">Privacy</a>
+    <button type="button" class="link" id="ferma-fuochi" hidden>Ferma fuochi</button>
+  </footer>
+</body>
+</html>
