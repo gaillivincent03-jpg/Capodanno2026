@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate } from './calcoli.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate } from './calcoli.js?v=2'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -163,7 +163,7 @@ async function caricaImpostazioni() {
     ? `${DA_CONFERMARE}: dipende da quanti saremo`
     : imp.quota_fissa
       ? `${euro.format(q)} a testa`
-      : `Circa ${euro.format(q)} a testa, con ${n} confermati finora`;
+      : `Circa ${euro.format(q)} a testa`;
   $('i-tema').textContent = imp?.tema || DA_CONFERMARE;
   const righe = (imp?.attivita ?? '').split('\n').map((r) => r.trim()).filter(Boolean);
   const box = $('i-attivita');
