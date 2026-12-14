@@ -99,6 +99,7 @@ h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .pannello.stretto { max-width: 26rem; }
 form, fieldset { display: grid; gap: 1rem; }
 fieldset { border: 0; padding: 0; margin: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
 label { display: grid; gap: .35rem; font-weight: 600; }
 label small { font-weight: 400; color: var(--tenue); }
 input, select, textarea {

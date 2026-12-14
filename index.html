@@ -249,7 +249,18 @@
               <input name="coordinate" inputmode="decimal" placeholder="es. 41.902782, 12.496366…">
             </label>
           </fieldset>
-          <label>Costo totale della festa (€) <small>La quota a testa = costo ÷ numero di «Sì» approvati</small>
+          <fieldset>
+            <legend>Come si calcola la quota</legend>
+            <label class="spunta">
+              <input name="quota_fissa" type="radio" value="no">
+              <span>Dividi il costo totale tra i «Sì» approvati</span>
+            </label>
+            <label class="spunta">
+              <input name="quota_fissa" type="radio" value="si">
+              <span>Quota fissa a persona</span>
+            </label>
+          </fieldset>
+          <label>Importo (€) <small>Il costo totale oppure la quota fissa, secondo la scelta qui sopra</small>
             <input name="costo_totale" type="number" inputmode="decimal" min="0" step="0.01">
           </label>
           <label>Tema

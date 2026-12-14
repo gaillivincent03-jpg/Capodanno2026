@@ -4,7 +4,7 @@
 delete from auth.users;
 delete from public.missioni;
 update public.impostazioni
-  set costo_totale = null, tema = '', attivita = '', scadenza_modifiche = null,
+  set costo_totale = null, quota_fissa = false, tema = '', attivita = '', scadenza_modifiche = null,
       missioni_visibili = false, classifica_visibile = false
   where id = 1;
 update public.riservato set orario = '', luogo = '', latitudine = null, longitudine = null where id = 1;

@@ -158,8 +158,12 @@ async function caricaRiservato() {
 async function caricaImpostazioni() {
   if (configurato) imp = ok(await sb.from('impostazioni').select('*').single());
   const n = configurato ? ok(await sb.rpc('numero_partecipanti')) : 0;
-  const q = quotaPerPersona(imp?.costo_totale, n);
-  $('i-quota').textContent = q ? `Circa ${euro.format(q)} a testa, con ${n} confermati finora` : `${DA_CONFERMARE}: dipende da quanti saremo`;
+  const q = quotaPerPersona(imp?.costo_totale, n, imp?.quota_fissa);
+  $('i-quota').textContent = !q
+    ? `${DA_CONFERMARE}: dipende da quanti saremo`
+    : imp.quota_fissa
+      ? `${euro.format(q)} a testa`
+      : `Circa ${euro.format(q)} a testa, con ${n} confermati finora`;
   $('i-tema').textContent = imp?.tema || DA_CONFERMARE;
   const righe = (imp?.attivita ?? '').split('\n').map((r) => r.trim()).filter(Boolean);
   const box = $('i-attivita');
@@ -355,7 +359,7 @@ async function caricaOrganizzatori() {
   $('o-attesa').textContent = c.attesa;
   $('o-saluto').textContent = c.saluto;
   $('o-no').textContent = c.no;
-  const q = quotaPerPersona(imp?.costo_totale, c.si);
+  const q = quotaPerPersona(imp?.costo_totale, c.si, imp?.quota_fissa);
   $('o-quota').textContent = q ? euro.format(q) : '–';
 
   $('o-risposte').replaceChildren(
@@ -433,6 +437,7 @@ async function riempiImpostazioni() {
   f.luogo.value = riservato?.luogo ?? '';
   f.coordinate.value = riservato?.latitudine != null ? `${riservato.latitudine}, ${riservato.longitudine}` : '';
   f.costo_totale.value = imp.costo_totale ?? '';
+  f.quota_fissa.value = imp.quota_fissa ? 'si' : 'no';
   f.tema.value = imp.tema;
   f.attivita.value = imp.attivita;
   f.scadenza_modifiche.value = imp.scadenza_modifiche ? aLocale(imp.scadenza_modifiche) : '';
@@ -452,6 +457,7 @@ $('f-impostazioni').onsubmit = (e) => {
         .from('impostazioni')
         .update({
           costo_totale: f.costo_totale.value === '' ? null : Number(f.costo_totale.value),
+          quota_fissa: f.quota_fissa.value === 'si',
           tema: f.tema.value.trim(),
           attivita: f.attivita.value.trim(),
           scadenza_modifiche: f.scadenza_modifiche.value ? new Date(f.scadenza_modifiche.value).toISOString() : null,
@@ -636,14 +642,16 @@ $('f-missione').onsubmit = (e) => {
   adatta();
   addEventListener('resize', adatta);
   let ultimo = 0;
+  let attesa = 0; // pausa casuale tra un fuoco e l'altro
   function giro(t) {
-    if (attivi && t - ultimo > 1400) {
+    if (attivi && t - ultimo > attesa) {
       ultimo = t;
+      attesa = 400 + Math.random() * 300;
       const x = cv.width * (0.15 + Math.random() * 0.7);
       const y = cv.height * (0.1 + Math.random() * 0.35);
       const colore = colori[Math.floor(Math.random() * colori.length)];
-      for (let i = 0; i < 36; i++) {
-        const a = (i / 36) * Math.PI * 2;
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
         const v = 1 + Math.random() * 2;
         scintille.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vita: 1, colore });
       }

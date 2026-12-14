@@ -12,7 +12,7 @@ dati su **Supabase** (gratis, server UE).
 
 ## Messa online (una volta sola)
 1. **Supabase**: crea un account su supabase.com → *New project*, regione **Central EU (Frankfurt)**.
-2. *SQL Editor* → incolla tutto `supabase/schema.sql` → *Run*. Poi, in nuove query e in ordine, `supabase/02-approvazione-missioni.sql` e `supabase/03-dettagli-riservati.sql` → *Run*.
+2. *SQL Editor* → incolla tutto `supabase/schema.sql` → *Run*. Poi, in nuove query e in ordine, `supabase/02-approvazione-missioni.sql`, `supabase/03-dettagli-riservati.sql` e `supabase/04-quota-fissa.sql` → *Run*.
 3. *Authentication → Sign In / Providers → Email*: spegni **Confirm email**.
 4. *Authentication → URL Configuration*: metti in *Site URL* e *Redirect URLs* l'indirizzo GitHub Pages (es. `https://NOMEUTENTE.github.io/capodanno/`).
 5. *Project Settings → API*: copia *Project URL* e chiave *anon public* in `config.js`.

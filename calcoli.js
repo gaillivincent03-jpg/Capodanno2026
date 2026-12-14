@@ -15,8 +15,11 @@ export function tempoMancante(target, adesso) {
   };
 }
 
-export function quotaPerPersona(costoTotale, partecipanti) {
-  if (costoTotale == null || !(partecipanti > 0)) return null;
+// fissa = true: l'importo è già la quota a persona.
+export function quotaPerPersona(costoTotale, partecipanti, fissa = false) {
+  if (costoTotale == null) return null;
+  if (fissa) return Number(costoTotale);
+  if (!(partecipanti > 0)) return null;
   return Math.ceil((Number(costoTotale) / partecipanti) * 100) / 100; // arrotonda per eccesso al centesimo
 }
 

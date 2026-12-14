@@ -14,6 +14,8 @@ test('quota', () => {
   assert.equal(quotaPerPersona('250.00', 10), 25);
   assert.equal(quotaPerPersona(null, 10), null);
   assert.equal(quotaPerPersona(100, 0), null);
+  assert.equal(quotaPerPersona('35.50', 0, true), 35.5);
+  assert.equal(quotaPerPersona(null, 10, true), null);
 });
 
 test('modifiche aperte', () => {
