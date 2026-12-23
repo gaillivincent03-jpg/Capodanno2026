@@ -62,3 +62,9 @@ export function csv(righe) {
   };
   return '﻿' + righe.map((r) => r.map(cella).join(';')).join('\r\n');
 }
+
+// Rimpicciolisce mantenendo le proporzioni: il lato lungo non supera `max` (le foto piccole restano uguali).
+export function dimensioniRidotte(larghezza, altezza, max = 2000) {
+  const k = Math.min(1, max / Math.max(larghezza, altezza));
+  return { larghezza: Math.round(larghezza * k), altezza: Math.round(altezza * k) };
+}

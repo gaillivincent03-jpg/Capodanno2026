@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate } from './calcoli.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte } from './calcoli.js';
 
 test('conto alla rovescia', () => {
   const t = tempoMancante(MEZZANOTTE, new Date('2026-12-30T22:58:57+01:00'));
@@ -53,4 +53,10 @@ test('punti solo delle missioni completate', () => {
 
 test('csv sicuro per Excel', () => {
   assert.equal(csv([['a', 'b;c'], ['=1+1', 'x"y']]), '﻿a;"b;c"\r\n\'=1+1;"x""y"');
+});
+
+test('foto rimpicciolite col lato lungo a 2000', () => {
+  assert.deepEqual(dimensioniRidotte(4032, 3024), { larghezza: 2000, altezza: 1500 });
+  assert.deepEqual(dimensioniRidotte(3024, 4032), { larghezza: 1500, altezza: 2000 });
+  assert.deepEqual(dimensioniRidotte(800, 600), { larghezza: 800, altezza: 600 });
 });

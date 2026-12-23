@@ -1,12 +1,12 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate } from './calcoli.js?v=2'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte } from './calcoli.js?v=5'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
 const sb = configurato ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
-const VISTE = ['home', 'accedi', 'nuova-password', 'modulo', 'missioni', 'organizzatori', 'gestisci-missioni', 'impostazioni', 'privacy'];
+const VISTE = ['home', 'accedi', 'nuova-password', 'modulo', 'missioni', 'foto', 'organizzatori', 'gestisci-missioni', 'impostazioni', 'privacy'];
 const SOLO_ORGANIZZATORI = ['organizzatori', 'gestisci-missioni', 'impostazioni'];
 const ETICHETTE = { si: 'Sì', no: 'No', saluto: 'Solo saluto' };
 const STATI = { in_attesa: 'In attesa', approvato: 'Approvato', rifiutato: 'Rifiutato' };
@@ -45,11 +45,15 @@ const TRADUZIONI = [
   [/rate limit|for security purposes/i, 'Troppi tentativi: riprova tra qualche minuto.'],
   [/failed to fetch|network/i, 'Connessione assente: riprova.'],
   [/duplicate key/i, 'Questa missione è già assegnata a questa persona.'],
+  [/exceeded the maximum allowed size|payload too large/i, 'Foto troppo grande.'],
+  [/mime type/i, 'Formato non permesso: si caricano solo foto.'],
+  [/bucket not found/i, 'Galleria non ancora attivata: va eseguito 05-foto.sql su Supabase.'],
 ];
-function errore(e) {
+function traduci(e) {
   const msg = e?.message ?? String(e);
-  avviso(TRADUZIONI.find(([re]) => re.test(msg))?.[1] ?? msg, true);
+  return TRADUZIONI.find(([re]) => re.test(msg))?.[1] ?? msg;
 }
+const errore = (e) => avviso(traduci(e), true);
 // Le chiamate Supabase restituiscono { data, error }: questa le trasforma in eccezioni.
 function ok({ data, error }) {
   if (error) throw error;
@@ -85,9 +89,11 @@ function mostra() {
     utente: !!utente,
     organizzatore: ruolo === 'organizzatore',
     missioni: !!utente && !!imp?.missioni_visibili && statoMio === 'approvato',
+    foto: !!utente && !!imp?.foto_aperte && (ruolo === 'organizzatore' || statoMio === 'approvato'),
   };
-  if ((v === 'modulo' || v === 'missioni') && !utente) v = 'accedi';
+  if (['modulo', 'missioni', 'foto'].includes(v) && !utente) v = 'accedi';
   if (v === 'missioni' && !vede.missioni) v = 'modulo';
+  if (v === 'foto' && !vede.foto) v = 'modulo';
   if (SOLO_ORGANIZZATORI.includes(v) && !vede.organizzatore) v = utente ? 'modulo' : 'accedi';
   if (v === 'accedi' && utente) v = 'modulo';
   if (!configurato && ['accedi', 'modulo', 'nuova-password'].includes(v)) v = 'home';
@@ -104,6 +110,7 @@ function mostra() {
 
   if (v === 'modulo') prova(caricaModulo);
   if (v === 'missioni') prova(caricaMissioni);
+  if (v === 'foto') prova(caricaFoto);
   if (v === 'organizzatori') prova(caricaOrganizzatori);
   if (v === 'gestisci-missioni') prova(caricaGestione);
   if (v === 'impostazioni') prova(riempiImpostazioni);
@@ -417,11 +424,7 @@ $('esporta').onclick = () => {
   const righe = [['Nome e Cognome', 'Email', 'Partecipa', 'Stato', 'Allergie/Intolleranze', 'Proposte', 'Aggiornato']];
   for (const r of risposteOrg)
     righe.push([r.nome_cognome, r.profili?.email, ETICHETTE[r.partecipa], STATI[r.stato], r.allergie, r.proposte, data(r.aggiornato_il)]);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv(righe)], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'capodanno-risposte.csv';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  scaricaBlob(new Blob([csv(righe)], { type: 'text/csv;charset=utf-8' }), 'capodanno-risposte.csv');
 };
 
 // ── Impostazioni ───────────────────────────────────────────────────────────
@@ -444,6 +447,7 @@ async function riempiImpostazioni() {
   f.iscrizioni_aperte.checked = imp.iscrizioni_aperte;
   f.missioni_visibili.checked = imp.missioni_visibili;
   f.classifica_visibile.checked = imp.classifica_visibile;
+  f.foto_aperte.checked = imp.foto_aperte;
 }
 
 $('f-impostazioni').onsubmit = (e) => {
@@ -464,6 +468,7 @@ $('f-impostazioni').onsubmit = (e) => {
           iscrizioni_aperte: f.iscrizioni_aperte.checked,
           missioni_visibili: f.missioni_visibili.checked,
           classifica_visibile: f.classifica_visibile.checked,
+          foto_aperte: f.foto_aperte.checked,
         })
         .eq('id', 1)
         .select()
@@ -472,7 +477,7 @@ $('f-impostazioni').onsubmit = (e) => {
     ok(await sb.from('riservato').update({ orario: f.orario.value.trim(), luogo: f.luogo.value.trim(), ...coordinate }).eq('id', 1));
     await caricaRiservato();
     await caricaImpostazioni();
-    mostra(); // il link "Missioni" può comparire o sparire
+    mostra(); // i link "Missioni" e "Foto" possono comparire o sparire
     avviso('Impostazioni salvate.');
   }, f);
 };
@@ -626,6 +631,117 @@ $('f-missione').onsubmit = (e) => {
     impostaModificaMissione(null);
     await caricaGestione();
   }, f);
+};
+
+// ── Foto ───────────────────────────────────────────────────────────────────
+// Bucket privato "foto": nomi "<user_id>_<ora>.jpg", tutti nella stessa cartella. Il database decide chi vede.
+const bucket = () => sb.storage.from('foto');
+let nomiFoto = [];
+
+function scaricaBlob(blob, nome) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: nome });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+async function caricaFoto() {
+  // shortcut: si vedono al massimo 1000 foto; oltre servirebbe sfogliare la lista a pagine.
+  const elenco = ok(await bucket().list('', { limit: 1000, sortBy: { column: 'created_at', order: 'desc' } }));
+  nomiFoto = elenco.map((o) => o.name).filter((n) => n.endsWith('.jpg'));
+  $('f-numero').textContent = `(${nomiFoto.length})`;
+  $('scarica-tutte').hidden = !nomiFoto.length;
+  if (!nomiFoto.length) return $('f-galleria').replaceChildren(elemento('li', 'Ancora nessuna foto: carica la prima!', 'nota'));
+  const viste = ok(await bucket().createSignedUrls(nomiFoto, 3600));
+  $('f-galleria').replaceChildren(
+    ...nomiFoto.map((nome, i) => {
+      const li = document.createElement('li');
+      const apri = Object.assign(document.createElement('a'), { href: viste[i].signedUrl, target: '_blank', rel: 'noopener' });
+      apri.append(Object.assign(document.createElement('img'), { src: viste[i].signedUrl, alt: `Foto ${i + 1}`, loading: 'lazy', decoding: 'async' }));
+      const azioni = elemento('div', '', 'riga-bottoni');
+      const scarica = Object.assign(elemento('a', 'Scarica', 'bottone piccolo secondario'), { href: viste[i].signedUrl + '&download=' }); // "&download=": Supabase risponde come allegato
+      scarica.setAttribute('aria-label', `Scarica la foto ${i + 1}`);
+      azioni.append(scarica);
+      if (ruolo === 'organizzatore' || nome.startsWith(utente.id + '_')) {
+        const togli = bottone('Elimina', 'pericolo', () => {
+          if (!confirm('Eliminare questa foto per tutti?')) return;
+          prova(async () => {
+            ok(await bucket().remove([nome]));
+            avviso('Foto eliminata.');
+            await caricaFoto();
+          });
+        });
+        togli.setAttribute('aria-label', `Elimina la foto ${i + 1}`);
+        azioni.append(togli);
+      }
+      li.append(apri, azioni);
+      return li;
+    })
+  );
+}
+
+// Rimpicciolisce e ricodifica in JPEG: così le foto pesano poco e perdono i dati EXIF (posizione GPS compresa).
+async function rimpicciolisci(file) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const { larghezza, altezza } = dimensioniRidotte(img.width, img.height);
+  const cv = Object.assign(document.createElement('canvas'), { width: larghezza, height: altezza });
+  cv.getContext('2d').drawImage(img, 0, 0, larghezza, altezza);
+  img.close();
+  return new Promise((fatto, errore) => cv.toBlob((b) => (b ? fatto(b) : errore(new Error('Foto non leggibile.'))), 'image/jpeg', 0.85));
+}
+
+$('f-foto').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const file = [...f.file.files];
+  prova(async () => {
+    let fallite = 0;
+    let causa = '';
+    for (const [i, x] of file.entries()) {
+      $('f-avanzamento').textContent = `Carico ${i + 1} di ${file.length}…`;
+      let blob;
+      try {
+        blob = await rimpicciolisci(x);
+      } catch (err) {
+        fallite++;
+        causa = `«${x.name}»: formato che questo browser non sa leggere.`;
+        console.error(x.name, err);
+        continue;
+      }
+      try {
+        ok(await bucket().upload(`${utente.id}_${Date.now()}-${i}.jpg`, blob, { contentType: 'image/jpeg' }));
+      } catch (err) {
+        fallite++;
+        causa = traduci(err);
+        console.error(x.name, err);
+      }
+    }
+    $('f-avanzamento').textContent = '';
+    f.reset();
+    if (fallite) avviso(`${file.length - fallite} caricate, ${fallite} non riuscite. ${causa}`, true);
+    else avviso(file.length === 1 ? 'Foto caricata 📸' : `${file.length} foto caricate 📸`);
+    await caricaFoto();
+  }, f);
+};
+
+$('scarica-tutte').onclick = () => {
+  const b = $('scarica-tutte');
+  b.disabled = true;
+  prova(async () => {
+    try {
+      const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3/+esm');
+      const zip = new JSZip(); // senza compressione: i JPEG sono già compressi
+      // shortcut: lo zip resta tutto in memoria; va bene per qualche centinaio di foto, oltre servirebbe uno zip a flusso.
+      for (const [i, nome] of nomiFoto.entries()) {
+        $('f-avanzamento').textContent = `Preparo lo zip: ${i + 1} di ${nomiFoto.length}…`;
+        zip.file(`capodanno-${String(nomiFoto.length - i).padStart(4, '0')}.jpg`, ok(await bucket().download(nome)));
+      }
+      scaricaBlob(await zip.generateAsync({ type: 'blob' }), 'capodanno-foto.zip');
+    } finally {
+      $('f-avanzamento').textContent = '';
+      b.disabled = false;
+    }
+  });
 };
 
 // ── Fuochi d'artificio (leggeri, spenti con "riduci movimento") ────────────

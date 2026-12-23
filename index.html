@@ -8,11 +8,12 @@
   <meta name="description" content="Festa di Capodanno 2026/2027: registrati e conferma la tua presenza.">
   <meta property="og:title" content="Capodanno 2026/2027">
   <meta property="og:description" content="Registrati e conferma la tua presenza.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎆</text></svg>">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://xmmmvgzpzllkwlrkwdnn.supabase.co" crossorigin>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="app.js?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <canvas id="fuochi" aria-hidden="true"></canvas>
@@ -25,6 +26,7 @@
       <a href="#accedi" data-se="ospite">Accedi</a>
       <a href="#modulo" data-se="utente">Il mio modulo</a>
       <a href="#missioni" data-se="missioni">Missioni</a>
+      <a href="#foto" data-se="foto">Foto</a>
       <a href="#organizzatori" data-se="organizzatore">Organizzatori</a>
       <a href="#gestisci-missioni" data-se="organizzatore">Gestisci missioni</a>
       <a href="#impostazioni" data-se="organizzatore">Impostazioni</a>
@@ -194,6 +196,24 @@
       </div>
     </section>
 
+    <!-- FOTO (approvati e organizzatori) -->
+    <section id="v-foto" class="vista" hidden>
+      <div class="pannello">
+        <h1><span aria-hidden="true">📸</span> Foto della festa</h1>
+        <p class="nota">Le vedono solo i partecipanti approvati. Le foto vengono rimpicciolite e senza posizione GPS.</p>
+        <form id="f-foto">
+          <label>Scegli le foto
+            <input name="file" type="file" accept="image/*" multiple required>
+          </label>
+          <button class="bottone" type="submit">Carica</button>
+        </form>
+        <p class="nota" id="f-avanzamento" role="status" aria-live="polite"></p>
+        <h2>Galleria <small class="nota" id="f-numero"></small></h2>
+        <button type="button" class="bottone secondario" id="scarica-tutte">Scarica tutte (zip)</button>
+        <ul class="galleria" id="f-galleria"></ul>
+      </div>
+    </section>
+
     <!-- GESTISCI MISSIONI (organizzatori) -->
     <section id="v-gestisci-missioni" class="vista" hidden>
       <div class="pannello">
@@ -284,6 +304,10 @@
             <input name="classifica_visibile" type="checkbox">
             <span>Mostra la classifica ai partecipanti</span>
           </label>
+          <label class="spunta">
+            <input name="foto_aperte" type="checkbox">
+            <span>Apri la galleria foto ai partecipanti approvati</span>
+          </label>
           <button class="bottone" type="submit">Salva impostazioni</button>
         </form>
       </div>
@@ -294,7 +318,8 @@
       <div class="pannello">
         <h1>Informativa privacy</h1>
         <p><b>Chi tratta i dati:</b> gli organizzatori della festa di Capodanno 2026/2027.</p>
-        <p><b>Quali dati:</b> email, nome e cognome, se partecipi, allergie/intolleranze, proposte di attività e, durante la serata, le missioni che ti assegniamo e i punti.</p>
+        <p><b>Quali dati:</b> email, nome e cognome, se partecipi, allergie/intolleranze, proposte di attività e, durante la serata, le missioni che ti assegniamo e i punti, e le foto che carichi nella galleria.</p>
+        <p><b>Foto:</b> le vedono e le scaricano solo i partecipanti approvati e gli organizzatori. Prima del caricamento vengono rimpicciolite e private dei dati di posizione. Puoi cancellare in ogni momento le foto che hai caricato; se in una foto ci sei tu e vuoi toglierla, chiedi agli organizzatori.</p>
         <p><b>Perché:</b> solo per organizzare la festa: contare i presenti, dividere la quota e preparare cibo sicuro per tutti.</p>
         <p><b>Allergie e intolleranze</b> sono dati sulla salute: li trattiamo solo con il tuo consenso esplicito, li vedono solo gli organizzatori e servono solo per il cibo.</p>
         <p><b>Dove:</b> i dati sono salvati su Supabase, con server nell'Unione Europea (Irlanda). Non li diamo a nessun altro.</p>

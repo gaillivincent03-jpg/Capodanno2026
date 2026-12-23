@@ -159,3 +159,9 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 .classifica li { padding: .2rem 0; }
 
 .piede { display: flex; justify-content: center; align-items: center; gap: 1rem;padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
+
+/* Galleria foto */
+.galleria { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem; }
+.galleria img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--raggio); border: 1px solid var(--bordo); }
+.galleria .riga-bottoni { margin-top: .35rem; }
+.galleria .bottone.pericolo { margin: 0; }
