@@ -68,3 +68,83 @@ export function dimensioniRidotte(larghezza, altezza, max = 2000) {
   const k = Math.min(1, max / Math.max(larghezza, altezza));
   return { larghezza: Math.round(larghezza * k), altezza: Math.round(altezza * k) };
 }
+
+// Assegnazione automatica "a completamento" e bilanciata: per ogni fascia di punti ognuno arriva a
+// `richieste[punti]` missioni; tra le candidate vince la meno usata (a parità, a caso). Mai due volte la stessa a una persona.
+export function assegnaBilanciate({ persone, missioni, assegnazioni, richieste, casuale = Math.random }) {
+  const usi = new Map(missioni.map((m) => [m.id, 0]));
+  const sue = new Map(persone.map((p) => [p.user_id, new Set()]));
+  for (const a of assegnazioni) {
+    if (usi.has(a.missione_id)) usi.set(a.missione_id, usi.get(a.missione_id) + 1);
+    sue.get(a.user_id)?.add(a.missione_id);
+  }
+  const nuove = [];
+  const mancanti = [];
+  for (const [punti, quante] of Object.entries(richieste)) {
+    const fascia = missioni.filter((m) => m.punti === Number(punti));
+    let senza = 0;
+    const ordine = persone.map((p) => [casuale(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+    for (const p of ordine) {
+      const mie = sue.get(p.user_id);
+      const bisogno = quante - fascia.filter((m) => mie.has(m.id)).length;
+      if (bisogno <= 0) continue;
+      const scelte = fascia
+        .filter((m) => !mie.has(m.id))
+        .map((m) => [usi.get(m.id), casuale(), m])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .slice(0, bisogno)
+        .map(([, , m]) => m);
+      if (scelte.length < bisogno) senza++;
+      for (const m of scelte) {
+        nuove.push({ user_id: p.user_id, missione_id: m.id });
+        mie.add(m.id);
+        usi.set(m.id, usi.get(m.id) + 1);
+      }
+    }
+    if (senza) mancanti.push({ punti: Number(punti), persone: senza });
+  }
+  return { nuove, mancanti };
+}
+
+// Missioni da un elenco "F01 – testo" (una per riga; le altre righe, es. titoletti, si ignorano)
+// oppure da un JSON [ {titolo, descrizione, punti} ] / { "missioni": [ … ] }. Salta i titoli già nel catalogo o ripetuti.
+// Senza "punti", li ricava dal codice: F01 facile = 1, M03 medio = 2, D02 difficile = 3.
+const PUNTI_CODICE = { F: 1, M: 2, D: 3 };
+const RIGA_MISSIONE = /^\s*([FMD]\d+)\s*[–—:.-]\s*(.+?)\s*$/i;
+function elencoDaJson(t) {
+  const inizio = t.search(/[[{]/);
+  const fine = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}'));
+  if (inizio < 0 || fine <= inizio) throw new Error('Non trovo missioni: scrivile una per riga come «F01 – testo».');
+  let dati;
+  try {
+    dati = JSON.parse(t.slice(inizio, fine + 1));
+  } catch {
+    throw new Error('Il JSON non è valido: controlla di aver copiato tutto.');
+  }
+  const elenco = Array.isArray(dati) ? dati : dati?.missioni;
+  if (!Array.isArray(elenco)) throw new Error('Il JSON deve essere una lista di missioni.');
+  return elenco;
+}
+export function leggiMissioni(testo, esistenti = []) {
+  const righe = String(testo ?? '').split(/\r?\n/).filter((r) => r.trim());
+  const trovate = righe.map((r) => r.match(RIGA_MISSIONE)).filter(Boolean);
+  const ignorate = trovate.length ? righe.length - trovate.length : 0;
+  const elenco = trovate.length
+    ? trovate.map(([, codice, descrizione]) => ({ titolo: codice.toUpperCase(), descrizione }))
+    : elencoDaJson(String(testo ?? ''));
+  const visti = new Set(esistenti.map((s) => s.trim().toLowerCase()));
+  const nuove = [];
+  let saltate = 0;
+  elenco.forEach((m, i) => {
+    const titolo = String(m?.titolo ?? '').trim();
+    const descrizione = String(m?.descrizione ?? '').trim();
+    const punti = Number(m?.punti ?? PUNTI_CODICE[titolo.match(/^([FMD])\d/i)?.[1].toUpperCase()] ?? 1);
+    if (!titolo || titolo.length > 150) throw new Error(`Missione ${i + 1}: titolo mancante o più lungo di 150 caratteri.`);
+    if (descrizione.length > 2000) throw new Error(`«${titolo}»: descrizione più lunga di 2000 caratteri.`);
+    if (!Number.isInteger(punti) || punti < 0 || punti > 1000) throw new Error(`«${titolo}»: i punti devono essere un numero intero da 0 a 1000.`);
+    if (visti.has(titolo.toLowerCase())) return saltate++;
+    visti.add(titolo.toLowerCase());
+    nuove.push({ titolo, descrizione, punti });
+  });
+  return { nuove, saltate, ignorate };
+}

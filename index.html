@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://xmmmvgzpzllkwlrkwdnn.supabase.co" crossorigin>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script type="module" src="app.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script type="module" src="app.js?v=10"></script>
 </head>
 <body>
   <canvas id="fuochi" aria-hidden="true"></canvas>
@@ -237,11 +237,46 @@
           </div>
         </form>
 
-        <h2>Catalogo</h2>
-        <div class="tabella"><table>
-          <thead><tr><th>Missione</th><th>Punti</th><th><span class="sr">Azioni</span></th></tr></thead>
-          <tbody id="gm-catalogo"></tbody>
-        </table></div>
+        <details class="importa">
+          <summary>Importa tante missioni insieme</summary>
+          <ol class="nota">
+            <li>Incolla l'elenco qui sotto, una missione per riga, come <code>F01 – testo della missione</code>, oppure scegli un file <code>.txt</code> o <code>.json</code>.</li>
+            <li>Il codice dà i punti: F facile = 1, M medio = 2, D difficile = 3. Le righe senza codice (es. titoletti) si ignorano.</li>
+            <li>Premi <b>Leggi</b>, controlla l'anteprima e conferma. Le missioni già nel catalogo vengono saltate.</li>
+          </ol>
+          <form id="f-importa" autocomplete="off">
+            <label>File (.txt o .json)
+              <input name="file" type="file" accept=".txt,.json,text/plain,application/json">
+            </label>
+            <label>Oppure incolla qui l'elenco
+              <textarea name="testo" rows="8" spellcheck="false" placeholder="F01 – Fai dire a qualcuno la parola «ananas»…&#10;M01 – …&#10;D01 – …"></textarea>
+            </label>
+            <button class="bottone" type="submit">Leggi</button>
+          </form>
+          <div id="imp-anteprima" hidden>
+            <h3 id="imp-titolo"></h3>
+            <ul id="imp-elenco"></ul>
+            <div class="riga-bottoni">
+              <button type="button" class="bottone" id="imp-conferma">Aggiungi al catalogo</button>
+              <button type="button" class="bottone secondario" id="imp-annulla">Annulla</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="catalogo">
+          <summary><h2>Catalogo <small class="nota" id="gm-numero"></small></h2></summary>
+          <div class="tabella"><table>
+            <thead><tr><th>Missione</th><th>Punti</th><th><span class="sr">Azioni</span></th></tr></thead>
+            <tbody id="gm-catalogo"></tbody>
+          </table></div>
+        </details>
+
+        <h2>Assegnazione automatica</h2>
+        <p class="nota">Scegli quante missioni dare a testa per ogni fascia di punti. Chi ne ha già le tiene e riceve solo quelle che mancano; le missioni vengono distribuite in modo equilibrato.</p>
+        <form id="f-auto" autocomplete="off">
+          <div class="riga-bottoni" id="auto-fasce"></div>
+          <button class="bottone" type="submit">Assegna automaticamente</button>
+        </form>
 
         <h2>Assegnazioni <small class="nota">(solo chi è approvato e ha detto Sì)</small></h2>
         <div class="schede" id="gm-persone"></div>

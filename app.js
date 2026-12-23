@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte } from './calcoli.js?v=5'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js?v=10'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -514,7 +514,7 @@ async function caricaMissioni() {
 
 // ── Missioni: gestione degli organizzatori ─────────────────────────────────
 let modificaId = null;
-let catalogo = [];
+let gestione = { missioni: [], persone: [], assegnazioni: [] }; // ultimi dati letti: servono all'assegnazione automatica
 
 function impostaModificaMissione(m) {
   const f = $('f-missione');
@@ -536,8 +536,21 @@ async function caricaGestione() {
     sb.from('assegnazioni').select('id, user_id, missione_id, completata').order('id').then(ok),
     sb.rpc('classifica').then(ok),
   ]);
-  catalogo = missioni;
+  gestione = { missioni, persone, assegnazioni };
+  $('gm-numero').textContent = `(${missioni.length})`;
   const perId = new Map(missioni.map((m) => [m.id, m]));
+
+  // Un campo per ogni fascia di punti presente nel catalogo; i numeri già scritti restano.
+  const scritti = Object.fromEntries([...$('auto-fasce').querySelectorAll('input')].map((i) => [i.name, i.value]));
+  const fasce = [...new Set(missioni.map((m) => m.punti))].sort((a, b) => a - b);
+  $('auto-fasce').replaceChildren(
+    ...fasce.map((p) => {
+      const l = elemento('label', `Da ${p} ${p === 1 ? 'punto' : 'punti'}`);
+      l.append(Object.assign(document.createElement('input'), { name: `p${p}`, type: 'number', inputMode: 'numeric', min: 0, max: 50, step: 1, value: scritti[`p${p}`] ?? 0 }));
+      return l;
+    })
+  );
+  $('f-auto').hidden = !fasce.length || !persone.length;
   $('gm-stato').textContent = imp?.missioni_visibili
     ? 'Le missioni sono visibili ai partecipanti.'
     : 'Le missioni sono nascoste ai partecipanti: accendile da Impostazioni quando sono pronte.';
@@ -618,6 +631,69 @@ async function caricaGestione() {
   );
   mostraClassifica($('gm-classifica'), classifica);
 }
+
+$('f-auto').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const richieste = Object.fromEntries(
+    [...f.querySelectorAll('#auto-fasce input')].filter((i) => Number(i.value) > 0).map((i) => [i.name.slice(1), Number(i.value)])
+  );
+  if (!Object.keys(richieste).length) return avviso('Scrivi quante missioni dare in almeno una fascia di punti.', true);
+  const { nuove, mancanti } = assegnaBilanciate({ ...gestione, richieste });
+  const avvisoMancanti = mancanti.map((m) => `missioni da ${m.punti} punti insufficienti per ${m.persone} persone`).join('; ');
+  if (!nuove.length) return avviso(avvisoMancanti ? `Niente da aggiungere: ${avvisoMancanti}. Aggiungine al catalogo.` : 'Tutti hanno già le missioni richieste.', !!avvisoMancanti);
+  const quante = new Set(nuove.map((n) => n.user_id)).size;
+  if (!confirm(`Aggiungo ${nuove.length} missioni a ${quante} persone. Continuare?`)) return;
+  prova(async () => {
+    ok(await sb.from('assegnazioni').insert(nuove));
+    avviso(`${nuove.length} missioni assegnate a ${quante} persone.` + (avvisoMancanti ? ` Attenzione: ${avvisoMancanti}, aggiungine al catalogo.` : ''), !!avvisoMancanti);
+    await caricaGestione();
+  }, f);
+};
+
+// ── Import missioni: elenco «F01 – testo» (o JSON) incollato o da file, con anteprima prima di salvare ──
+let daImportare = [];
+
+$('f-importa').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  prova(async () => {
+    const testo = f.file.files[0] ? await f.file.files[0].text() : f.testo.value;
+    if (!testo.trim()) throw new Error('Scegli un file o incolla l’elenco.');
+    const { nuove, saltate, ignorate } = leggiMissioni(testo, gestione.missioni.map((m) => m.titolo));
+    daImportare = nuove;
+    const note = [
+      saltate && `${saltate} già nel catalogo o ripetute`,
+      ignorate && `${ignorate} righe ignorate perché non sono nel formato «F01 – testo»`,
+    ].filter(Boolean);
+    $('imp-titolo').textContent = `${nuove.length} missioni nuove` + (note.length ? ` (${note.join('; ')})` : '');
+    $('imp-elenco').replaceChildren(...nuove.map((m) => elemento('li', `${m.titolo} (${m.punti} p.)${m.descrizione ? ' — ' + m.descrizione : ''}`)));
+    $('imp-conferma').hidden = !nuove.length;
+    $('imp-anteprima').hidden = false;
+  }, f);
+};
+
+const chiudiImport = () => {
+  daImportare = [];
+  $('imp-anteprima').hidden = true;
+  $('f-importa').reset();
+};
+$('imp-annulla').onclick = chiudiImport;
+$('imp-conferma').onclick = () => {
+  const b = $('imp-conferma');
+  b.disabled = true;
+  prova(async () => {
+    try {
+      ok(await sb.from('missioni').insert(daImportare));
+      avviso(`${daImportare.length} missioni aggiunte al catalogo.`);
+      chiudiImport();
+      await caricaGestione();
+    } finally {
+      b.disabled = false;
+    }
+  });
+};
 
 $('f-missione').onsubmit = (e) => {
   e.preventDefault();

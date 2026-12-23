@@ -165,3 +165,16 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 .galleria img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--raggio); border: 1px solid var(--bordo); }
 .galleria .riga-bottoni { margin-top: .35rem; }
 .galleria .bottone.pericolo { margin: 0; }
+
+/* Assegnazione automatica: un campo per fascia di punti */
+#auto-fasce { margin-bottom: .75rem; }
+#auto-fasce label { flex: 1; min-width: 8rem; margin: 0; }
+
+/* Import missioni («F01 – testo» o JSON) */
+.importa { margin: 1rem 0; }
+.importa summary { cursor: pointer; color: var(--oro-chiaro); }
+#imp-elenco { overflow-wrap: anywhere; }
+
+/* Catalogo missioni richiudibile */
+.catalogo summary { cursor: pointer; }
+.catalogo summary h2 { display: inline; }

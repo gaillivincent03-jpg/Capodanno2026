@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte } from './calcoli.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js';
 
 test('conto alla rovescia', () => {
   const t = tempoMancante(MEZZANOTTE, new Date('2026-12-30T22:58:57+01:00'));
@@ -59,4 +59,58 @@ test('foto rimpicciolite col lato lungo a 2000', () => {
   assert.deepEqual(dimensioniRidotte(4032, 3024), { larghezza: 2000, altezza: 1500 });
   assert.deepEqual(dimensioniRidotte(3024, 4032), { larghezza: 1500, altezza: 2000 });
   assert.deepEqual(dimensioniRidotte(800, 600), { larghezza: 800, altezza: 600 });
+});
+
+test('assegnazione automatica bilanciata e a completamento', () => {
+  let seme = 1;
+  const casuale = () => ((seme = (seme * 16807) % 2147483647) / 2147483647); // ripetibile
+  const persone = ['a', 'b', 'c', 'd', 'e'].map((user_id) => ({ user_id }));
+  const missioni = [
+    { id: 1, punti: 1 }, { id: 2, punti: 1 }, { id: 3, punti: 1 }, { id: 4, punti: 1 },
+    { id: 5, punti: 2 }, { id: 6, punti: 2 },
+    { id: 7, punti: 3 },
+  ];
+  const gia = [{ user_id: 'a', missione_id: 1 }];
+  const { nuove, mancanti } = assegnaBilanciate({ persone, missioni, assegnazioni: gia, richieste: { 1: 2, 2: 1, 3: 2 }, casuale });
+  const tutte = [...gia, ...nuove];
+  for (const { user_id } of persone) {
+    const mie = tutte.filter((x) => x.user_id === user_id).map((x) => missioni.find((m) => m.id === x.missione_id));
+    assert.equal(new Set(mie.map((m) => m.id)).size, mie.length, 'mai due volte la stessa');
+    assert.equal(mie.filter((m) => m.punti === 1).length, 2);
+    assert.equal(mie.filter((m) => m.punti === 2).length, 1);
+    assert.equal(mie.filter((m) => m.punti === 3).length, 1); // ce n'è una sola
+  }
+  assert.equal(nuove.filter((x) => x.user_id === 'a' && x.missione_id === 1).length, 0, 'tiene quelle che ha');
+  const usi = (ids) => ids.map((id) => tutte.filter((x) => x.missione_id === id).length);
+  const u1 = usi([1, 2, 3, 4]);
+  assert.ok(Math.max(...u1) - Math.min(...u1) <= 1, `bilanciate: ${u1}`);
+  assert.deepEqual(mancanti, [{ punti: 3, persone: 5 }]);
+  const ancora = assegnaBilanciate({ persone, missioni, assegnazioni: tutte, richieste: { 1: 2, 2: 1 }, casuale });
+  assert.deepEqual(ancora.nuove, [], 'ripremere non aggiunge niente');
+});
+
+test('missioni da JSON', () => {
+  const risposta = 'Ecco:\n```json\n[{"titolo":"Brinda con 3 sconosciuti","descrizione":"","punti":2},{"titolo":"Balla","punti":1},{"titolo":"balla"}]\n```';
+  assert.deepEqual(leggiMissioni(risposta, ['Brinda con 3 sconosciuti']), { nuove: [{ titolo: 'Balla', descrizione: '', punti: 1 }], saltate: 2, ignorate: 0 });
+  assert.equal(leggiMissioni('{"missioni":[{"titolo":"X"}]}').nuove[0].punti, 1);
+  assert.throws(() => leggiMissioni('ciao'), /Non trovo/);
+  assert.throws(() => leggiMissioni('[{"titolo":"X","punti":1.5}]'), /intero/);
+  assert.throws(() => leggiMissioni('[{"descrizione":"senza titolo"}]'), /titolo mancante/);
+});
+
+test('punti dal codice della missione se mancano', () => {
+  const { nuove } = leggiMissioni('[{"titolo":"F01"},{"titolo":"m03"},{"titolo":"D02"},{"titolo":"D04","punti":5},{"titolo":"Balla"}]');
+  assert.deepEqual(nuove.map((m) => m.punti), [1, 2, 3, 5, 1]);
+});
+
+test('missioni da elenco «F01 – testo»', () => {
+  const testo = 'FACILI\nF01 – Fai dire a qualcuno la parola «ananas».\n\nm03 - Canta: almeno una strofa.\nD02—Convinci qualcuno.\nF01 – doppione\nF4 testo senza trattino';
+  const { nuove, saltate, ignorate } = leggiMissioni(testo, []);
+  assert.deepEqual(nuove, [
+    { titolo: 'F01', descrizione: 'Fai dire a qualcuno la parola «ananas».', punti: 1 },
+    { titolo: 'M03', descrizione: 'Canta: almeno una strofa.', punti: 2 },
+    { titolo: 'D02', descrizione: 'Convinci qualcuno.', punti: 3 },
+  ]);
+  assert.equal(saltate, 1);
+  assert.equal(ignorate, 2); // "FACILI" e la riga senza trattino
 });
