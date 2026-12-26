@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://xmmmvgzpzllkwlrkwdnn.supabase.co" crossorigin>
-  <link rel="stylesheet" href="style.css?v=10">
-  <script type="module" src="app.js?v=10"></script>
+  <link rel="stylesheet" href="style.css?v=12">
+  <script type="module" src="app.js?v=12"></script>
 </head>
 <body>
   <canvas id="fuochi" aria-hidden="true"></canvas>
@@ -265,10 +265,11 @@
 
         <details class="catalogo">
           <summary><h2>Catalogo <small class="nota" id="gm-numero"></small></h2></summary>
-          <div class="tabella"><table>
-            <thead><tr><th>Missione</th><th>Punti</th><th><span class="sr">Azioni</span></th></tr></thead>
-            <tbody id="gm-catalogo"></tbody>
-          </table></div>
+          <div class="riga-bottoni">
+            <label class="spunta"><input type="checkbox" id="seleziona-tutte"> <span>Seleziona tutte</span></label>
+            <button type="button" class="bottone pericolo piccolo" id="elimina-selezionate" disabled>Elimina selezionate</button>
+          </div>
+          <div id="gm-catalogo"></div>
         </details>
 
         <h2>Assegnazione automatica</h2>

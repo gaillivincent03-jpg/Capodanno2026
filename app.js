@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js?v=10'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js?v=12'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -555,28 +555,54 @@ async function caricaGestione() {
     ? 'Le missioni sono visibili ai partecipanti.'
     : 'Le missioni sono nascoste ai partecipanti: accendile da Impostazioni quando sono pronte.';
 
+  const rigaMissione = (m) => {
+    const testo = document.createElement('div');
+    testo.append(elemento('b', m.titolo), elemento('p', m.descrizione, 'nota'));
+    const azioni = document.createElement('div');
+    azioni.className = 'riga-bottoni';
+    azioni.append(
+      bottone('Modifica', '', () => impostaModificaMissione(m)),
+      bottone('Elimina', 'pericolo', () => {
+        if (!confirm(`Eliminare «${m.titolo}»? Verrà tolta anche a chi l'ha assegnata.`)) return;
+        prova(async () => {
+          ok(await sb.from('missioni').delete().eq('id', m.id));
+          if (modificaId === m.id) impostaModificaMissione(null);
+          await caricaGestione();
+        });
+      })
+    );
+    const casella = Object.assign(document.createElement('input'), { type: 'checkbox', value: m.id, className: 'scelta-missione' });
+    casella.setAttribute('aria-label', `Seleziona «${m.titolo}»`);
+    casella.onchange = aggiornaSelezione;
+    return riga([casella, testo, m.punti, azioni]);
+  };
+  // Sezioni per tipo dal codice del titolo (F01, M03, D02…); le sezioni aperte restano aperte quando si ricarica.
+  const aperte = new Set([...$('gm-catalogo').querySelectorAll('details[open]')].map((d) => d.dataset.tipo));
+  const tipoDi = (m) => m.titolo.match(/^([FMD])\d/i)?.[1].toUpperCase() ?? 'altre';
+  const ordinate = [...missioni].sort((a, b) => a.titolo.localeCompare(b.titolo, 'it', { numeric: true }));
+  const sezioni = [['F', 'Facili'], ['M', 'Medie'], ['D', 'Difficili'], ['altre', 'Altre']]
+    .map(([tipo, nome]) => [tipo, nome, ordinate.filter((m) => tipoDi(m) === tipo)])
+    .filter(([, , elenco]) => elenco.length);
   $('gm-catalogo').replaceChildren(
-    ...(missioni.length
-      ? missioni.map((m) => {
-          const testo = document.createElement('div');
-          testo.append(elemento('b', m.titolo), elemento('p', m.descrizione, 'nota'));
-          const azioni = document.createElement('div');
-          azioni.className = 'riga-bottoni';
-          azioni.append(
-            bottone('Modifica', '', () => impostaModificaMissione(m)),
-            bottone('Elimina', 'pericolo', () => {
-              if (!confirm(`Eliminare «${m.titolo}»? Verrà tolta anche a chi l'ha assegnata.`)) return;
-              prova(async () => {
-                ok(await sb.from('missioni').delete().eq('id', m.id));
-                if (modificaId === m.id) impostaModificaMissione(null);
-                await caricaGestione();
-              });
-            })
-          );
-          return riga([testo, m.punti, azioni]);
+    ...(sezioni.length
+      ? sezioni.map(([tipo, nome, elenco]) => {
+          const d = Object.assign(document.createElement('details'), { className: 'sezione', open: aperte.has(tipo) });
+          d.dataset.tipo = tipo;
+          const sommario = document.createElement('summary');
+          sommario.append(elemento('h3', `${nome} (${elenco.length})`));
+          const tabella = elemento('div', '', 'tabella');
+          const t = document.createElement('table');
+          t.innerHTML = '<thead><tr><th><span class="sr">Seleziona</span></th><th>Missione</th><th>Punti</th><th><span class="sr">Azioni</span></th></tr></thead>';
+          const corpo = document.createElement('tbody');
+          corpo.append(...elenco.map(rigaMissione));
+          t.append(corpo);
+          tabella.append(t);
+          d.append(sommario, tabella);
+          return d;
         })
-      : [riga(['Nessuna missione: creane una qui sopra.', '', ''])])
+      : [elemento('p', 'Nessuna missione: creane una qui sopra.', 'nota')])
   );
+  aggiornaSelezione();
 
   $('gm-persone').replaceChildren(
     ...(persone.length
@@ -631,6 +657,31 @@ async function caricaGestione() {
   );
   mostraClassifica($('gm-classifica'), classifica);
 }
+
+// ── Cancellazione di più missioni insieme ──
+const selezionate = () => [...document.querySelectorAll('.scelta-missione:checked')].map((c) => Number(c.value));
+function aggiornaSelezione() {
+  const tutte = document.querySelectorAll('.scelta-missione').length;
+  const n = selezionate().length;
+  $('elimina-selezionate').disabled = !n;
+  $('elimina-selezionate').textContent = n ? `Elimina selezionate (${n})` : 'Elimina selezionate';
+  $('seleziona-tutte').checked = !!tutte && n === tutte;
+  $('seleziona-tutte').indeterminate = n > 0 && n < tutte;
+}
+$('seleziona-tutte').onchange = (e) => {
+  for (const c of document.querySelectorAll('.scelta-missione')) c.checked = e.target.checked;
+  aggiornaSelezione();
+};
+$('elimina-selezionate').onclick = () => {
+  const ids = selezionate();
+  if (!ids.length || !confirm(`Eliminare ${ids.length} missioni? Verranno tolte anche a chi le ha assegnate, con i loro punti. Non si torna indietro.`)) return;
+  prova(async () => {
+    ok(await sb.from('missioni').delete().in('id', ids));
+    if (ids.includes(modificaId)) impostaModificaMissione(null);
+    avviso(`${ids.length} missioni eliminate.`);
+    await caricaGestione();
+  });
+};
 
 $('f-auto').onsubmit = (e) => {
   e.preventDefault();

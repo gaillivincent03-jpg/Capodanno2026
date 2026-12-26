@@ -178,3 +178,12 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 /* Catalogo missioni richiudibile */
 .catalogo summary { cursor: pointer; }
 .catalogo summary h2 { display: inline; }
+
+/* Selezione missioni nel catalogo */
+#elimina-selezionate { margin: .5rem 0; }
+#elimina-selezionate:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Catalogo diviso per tipo */
+.sezione { margin: .5rem 0; }
+.sezione summary { cursor: pointer; }
+.sezione summary h3 { display: inline; }
