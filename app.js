@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=16'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=17'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -975,6 +975,7 @@ function aggiornaScelta() {
   $('fa-contatore').textContent = `(${n}/${MAX_SQUADRA})`;
 }
 $('fa-scelta').onchange = aggiornaScelta;
+$('f-squadra').nome.oninput = () => erroreSquadra('');
 
 async function caricaFanta() {
   await impostazioniPronte;
@@ -1031,7 +1032,7 @@ async function caricaFanta() {
 $('f-squadra').onsubmit = (e) => {
   e.preventDefault();
   const f = e.target;
-  if (!f.reportValidity()) return;
+  if (!f.nome.value.trim()) return erroreSquadra('Scrivi il nome della squadra.', f.nome);
   const membri = [...f.querySelectorAll('input[name="membro"]:checked')].map((c) => c.value);
   const capitano = f.querySelector('input[name="capitano"]:checked')?.value;
   if (!membri.length) return erroreSquadra('Scegli almeno una persona per la squadra.', f.querySelector('input[name="membro"]:not(:disabled)'));
