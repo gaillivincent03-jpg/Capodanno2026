@@ -242,3 +242,6 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 .cl-resto .punti { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .cl-resto .punti b { font-size: 1.25rem; }
 .cl-resto .punti .nota { font-size: .75rem; }
+
+/* Errore accanto al pulsante (es. capitano mancante) */
+.errore-campo { color: var(--rosso); font-weight: 600; margin: .5rem 0; }

@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=15'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=16'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -952,7 +952,18 @@ function mostraSquadre(box, righe) {
   );
 }
 
+// Errore della squadra accanto al pulsante Salva (l'avviso in alto si perde, specie su telefono).
+function erroreSquadra(testo, campo) {
+  $('fa-errore').textContent = testo;
+  $('fa-errore').hidden = !testo;
+  if (!testo) return;
+  const dove = campo ?? $('fa-errore');
+  dove.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  campo?.focus({ preventScroll: true });
+}
+
 function aggiornaScelta() {
+  erroreSquadra('');
   const membri = [...$('fa-scelta').querySelectorAll('input[name="membro"]')];
   const n = membri.filter((c) => c.checked).length;
   for (const c of membri) {
@@ -1023,10 +1034,15 @@ $('f-squadra').onsubmit = (e) => {
   if (!f.reportValidity()) return;
   const membri = [...f.querySelectorAll('input[name="membro"]:checked')].map((c) => c.value);
   const capitano = f.querySelector('input[name="capitano"]:checked')?.value;
-  if (!membri.length) return avviso('Scegli almeno una persona per la squadra.', true);
-  if (!capitano) return avviso('Scegli il capitano tra i membri spuntati.', true);
+  if (!membri.length) return erroreSquadra('Scegli almeno una persona per la squadra.', f.querySelector('input[name="membro"]:not(:disabled)'));
+  if (!capitano) return erroreSquadra('Scegli il capitano tra i membri spuntati.', f.querySelector('input[name="capitano"]:not(:disabled)'));
+  erroreSquadra('');
   prova(async () => {
-    ok(await sb.rpc('fanta_salva_squadra', { p_nome: f.nome.value.trim(), p_membri: membri, p_capitano: capitano }));
+    try {
+      ok(await sb.rpc('fanta_salva_squadra', { p_nome: f.nome.value.trim(), p_membri: membri, p_capitano: capitano }));
+    } catch (err) {
+      return erroreSquadra(traduci(err));
+    }
     avviso('Squadra salvata 🏆');
     await caricaFanta();
   }, f);
