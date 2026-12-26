@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js';
 
 test('conto alla rovescia', () => {
   const t = tempoMancante(MEZZANOTTE, new Date('2026-12-30T22:58:57+01:00'));
@@ -100,17 +100,36 @@ test('missioni da JSON', () => {
 
 test('punti dal codice della missione se mancano', () => {
   const { nuove } = leggiMissioni('[{"titolo":"F01"},{"titolo":"m03"},{"titolo":"D02"},{"titolo":"D04","punti":5},{"titolo":"Balla"}]');
-  assert.deepEqual(nuove.map((m) => m.punti), [1, 2, 3, 5, 1]);
+  assert.deepEqual(nuove.map((m) => m.punti), [10, 20, 30, 5, 1]);
 });
 
 test('missioni da elenco «F01 – testo»', () => {
   const testo = 'FACILI\nF01 – Fai dire a qualcuno la parola «ananas».\n\nm03 - Canta: almeno una strofa.\nD02—Convinci qualcuno.\nF01 – doppione\nF4 testo senza trattino';
   const { nuove, saltate, ignorate } = leggiMissioni(testo, []);
   assert.deepEqual(nuove, [
-    { titolo: 'F01', descrizione: 'Fai dire a qualcuno la parola «ananas».', punti: 1 },
-    { titolo: 'M03', descrizione: 'Canta: almeno una strofa.', punti: 2 },
-    { titolo: 'D02', descrizione: 'Convinci qualcuno.', punti: 3 },
+    { titolo: 'F01', descrizione: 'Fai dire a qualcuno la parola «ananas».', punti: 10 },
+    { titolo: 'M03', descrizione: 'Canta: almeno una strofa.', punti: 20 },
+    { titolo: 'D02', descrizione: 'Convinci qualcuno.', punti: 30 },
   ]);
   assert.equal(saltate, 1);
   assert.equal(ignorate, 2); // "FACILI" e la riga senza trattino
+});
+
+test('bonus e malus da elenco', () => {
+  const testo = 'BONUS\nBrinda con il barista: +10\nRompe un bicchiere -5\nBalla sul tavolo – +3\nCanta con 2 amici: 15 punti\nMalus col meno vero −7\nbrinda con il barista: +1\nSenza punti\nFai 3 brindisi';
+  const { nuove, saltate, ignorate } = leggiVoci(testo, ['Canta con 2 amici']);
+  assert.deepEqual(nuove, [
+    { testo: 'Brinda con il barista', punti: 10 },
+    { testo: 'Rompe un bicchiere', punti: -5 },
+    { testo: 'Balla sul tavolo', punti: 3 },
+    { testo: 'Malus col meno vero', punti: -7 },
+  ]);
+  assert.equal(saltate, 2); // già nel catalogo + ripetuta
+  assert.equal(ignorate, 3); // "BONUS", "Senza punti", "Fai 3 brindisi" (numero non in fondo)
+});
+
+test('posizioni con pari merito', () => {
+  const r = posizioni([{ totale: 50 }, { totale: 50 }, { totale: 30 }, { totale: 20 }, { totale: 20 }, { totale: 5 }]);
+  assert.deepEqual(r.map((x) => x.pos), [1, 1, 3, 4, 4, 6]);
+  assert.deepEqual(posizioni([]), []);
 });

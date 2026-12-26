@@ -5,8 +5,10 @@
 -- azzera impostazioni, orario e luogo.
 delete from auth.users;
 delete from public.missioni;
+delete from public.fanta_voci; -- squadre e punti del FantaCapodanno spariscono già insieme agli account
 update public.impostazioni
   set costo_totale = null, quota_fissa = false, tema = '', attivita = '', scadenza_modifiche = null,
-      missioni_visibili = false, classifica_visibile = false, foto_aperte = false
+      missioni_visibili = false, classifica_visibile = false, foto_aperte = false,
+      fanta_visibile = false, fanta_scadenza_squadre = null, fanta_fine_punti = null
   where id = 1;
 update public.riservato set orario = '', luogo = '', latitudine = null, longitudine = null where id = 1;

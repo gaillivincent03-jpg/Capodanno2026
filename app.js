@@ -1,13 +1,13 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni } from './calcoli.js?v=12'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=15'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
 const sb = configurato ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
-const VISTE = ['home', 'accedi', 'nuova-password', 'modulo', 'missioni', 'foto', 'organizzatori', 'gestisci-missioni', 'impostazioni', 'privacy'];
-const SOLO_ORGANIZZATORI = ['organizzatori', 'gestisci-missioni', 'impostazioni'];
+const VISTE = ['home', 'accedi', 'nuova-password', 'modulo', 'missioni', 'foto', 'fanta', 'classifica', 'organizzatori', 'gestisci-missioni', 'gestisci-fanta', 'impostazioni', 'privacy'];
+const SOLO_ORGANIZZATORI = ['organizzatori', 'gestisci-missioni', 'gestisci-fanta', 'impostazioni'];
 const ETICHETTE = { si: 'Sì', no: 'No', saluto: 'Solo saluto' };
 const STATI = { in_attesa: 'In attesa', approvato: 'Approvato', rifiutato: 'Rifiutato' };
 const STATI_MIO = {
@@ -38,6 +38,8 @@ function avviso(testo, errore = false) {
   timerAvviso = setTimeout(() => (el.hidden = true), 7000);
 }
 const TRADUZIONI = [
+  [/duplicate key.*fanta_punti/i, 'Questo bonus o malus è già stato dato a questa persona.'],
+  [/row-level security.*fanta_/i, 'Non è possibile: l’assegnazione dei punti del FantaCapodanno è chiusa.'],
   [/invalid login credentials/i, 'Email o password sbagliate.'],
   [/already registered/i, 'Esiste già un account con questa email: accedi.'],
   [/row-level security/i, 'Non è possibile: le modifiche sono chiuse (scadenza passata o iscrizioni chiuse).'],
@@ -47,11 +49,15 @@ const TRADUZIONI = [
   [/duplicate key/i, 'Questa missione è già assegnata a questa persona.'],
   [/exceeded the maximum allowed size|payload too large/i, 'Foto troppo grande.'],
   [/mime type/i, 'Formato non permesso: si caricano solo foto.'],
+  [/FANTA: (.*)/, (m) => m[1]],
+  [/function public\.fanta_|fanta_\w+" does not exist/i, 'FantaCapodanno non ancora attivato: va eseguito 06-fanta.sql su Supabase.'],
   [/bucket not found/i, 'Galleria non ancora attivata: va eseguito 05-foto.sql su Supabase.'],
 ];
 function traduci(e) {
   const msg = e?.message ?? String(e);
-  return TRADUZIONI.find(([re]) => re.test(msg))?.[1] ?? msg;
+  const t = TRADUZIONI.find(([re]) => re.test(msg));
+  if (!t) return msg;
+  return typeof t[1] === 'function' ? t[1](msg.match(t[0])) : t[1];
 }
 const errore = (e) => avviso(traduci(e), true);
 // Le chiamate Supabase restituiscono { data, error }: questa le trasforma in eccezioni.
@@ -90,10 +96,14 @@ function mostra() {
     organizzatore: ruolo === 'organizzatore',
     missioni: !!utente && !!imp?.missioni_visibili && statoMio === 'approvato',
     foto: !!utente && !!imp?.foto_aperte && (ruolo === 'organizzatore' || statoMio === 'approvato'),
+    fanta: !!utente && !!imp?.fanta_visibile && (ruolo === 'organizzatore' || statoMio === 'approvato'),
+    classifica: !!utente && (ruolo === 'organizzatore' || (!!imp?.classifica_visibile && statoMio === 'approvato')),
   };
-  if (['modulo', 'missioni', 'foto'].includes(v) && !utente) v = 'accedi';
+  if (['modulo', 'missioni', 'foto', 'fanta', 'classifica'].includes(v) && !utente) v = 'accedi';
   if (v === 'missioni' && !vede.missioni) v = 'modulo';
   if (v === 'foto' && !vede.foto) v = 'modulo';
+  if (v === 'fanta' && !vede.fanta) v = 'modulo';
+  if (v === 'classifica' && !vede.classifica) v = 'modulo';
   if (SOLO_ORGANIZZATORI.includes(v) && !vede.organizzatore) v = utente ? 'modulo' : 'accedi';
   if (v === 'accedi' && utente) v = 'modulo';
   if (!configurato && ['accedi', 'modulo', 'nuova-password'].includes(v)) v = 'home';
@@ -111,8 +121,11 @@ function mostra() {
   if (v === 'modulo') prova(caricaModulo);
   if (v === 'missioni') prova(caricaMissioni);
   if (v === 'foto') prova(caricaFoto);
+  if (v === 'fanta') prova(caricaFanta);
+  if (v === 'classifica') prova(caricaClassifica);
   if (v === 'organizzatori') prova(caricaOrganizzatori);
   if (v === 'gestisci-missioni') prova(caricaGestione);
+  if (v === 'gestisci-fanta') prova(caricaGestioneFanta);
   if (v === 'impostazioni') prova(riempiImpostazioni);
 }
 addEventListener('hashchange', () => {
@@ -448,6 +461,9 @@ async function riempiImpostazioni() {
   f.missioni_visibili.checked = imp.missioni_visibili;
   f.classifica_visibile.checked = imp.classifica_visibile;
   f.foto_aperte.checked = imp.foto_aperte;
+  f.fanta_visibile.checked = imp.fanta_visibile;
+  f.fanta_scadenza_squadre.value = imp.fanta_scadenza_squadre ? aLocale(imp.fanta_scadenza_squadre) : '';
+  f.fanta_fine_punti.value = imp.fanta_fine_punti ? aLocale(imp.fanta_fine_punti) : '';
 }
 
 $('f-impostazioni').onsubmit = (e) => {
@@ -469,6 +485,9 @@ $('f-impostazioni').onsubmit = (e) => {
           missioni_visibili: f.missioni_visibili.checked,
           classifica_visibile: f.classifica_visibile.checked,
           foto_aperte: f.foto_aperte.checked,
+          fanta_visibile: f.fanta_visibile.checked,
+          fanta_scadenza_squadre: f.fanta_scadenza_squadre.value ? new Date(f.fanta_scadenza_squadre.value).toISOString() : null,
+          fanta_fine_punti: f.fanta_fine_punti.value ? new Date(f.fanta_fine_punti.value).toISOString() : null,
         })
         .eq('id', 1)
         .select()
@@ -477,24 +496,54 @@ $('f-impostazioni').onsubmit = (e) => {
     ok(await sb.from('riservato').update({ orario: f.orario.value.trim(), luogo: f.luogo.value.trim(), ...coordinate }).eq('id', 1));
     await caricaRiservato();
     await caricaImpostazioni();
-    mostra(); // i link "Missioni" e "Foto" possono comparire o sparire
+    mostra(); // i link "Missioni", "Foto" e "FantaCapodanno" possono comparire o sparire
     avviso('Impostazioni salvate.');
   }, f);
 };
 
 // ── Missioni: vista del partecipante ───────────────────────────────────────
-function mostraClassifica(ol, righe) {
-  ol.replaceChildren(
-    ...(righe.length ? righe.map((r) => elemento('li', `${r.nome} — ${r.punti} punti`)) : [elemento('li', 'Ancora nessuno in gara.')])
+// ── Classifica unica (missioni + FantaCapodanno): podio per i primi 3, poi l'elenco ──
+const MEDAGLIE = { 1: '🥇', 2: '🥈', 3: '🥉' };
+const dettaglio = (r) => `missioni ${r.missioni} · squadra ${r.fanta}`;
+
+function gradinoPodio(r) {
+  const li = elemento('li', '', `gradino pos-${r.pos}`);
+  const medaglia = elemento('span', MEDAGLIE[r.pos] ?? '', 'medaglia');
+  medaglia.setAttribute('role', 'img');
+  medaglia.setAttribute('aria-label', `${r.pos}° posto`);
+  const chi = elemento('div', '', 'chi');
+  chi.append(elemento('b', r.nome), r.squadra ? elemento('span', r.squadra, 'squadra') : '');
+  const punti = elemento('p', '', 'punti');
+  punti.append(elemento('b', String(r.totale)), ' punti');
+  li.append(medaglia, chi, punti, elemento('p', dettaglio(r), 'nota dettaglio'), elemento('div', String(r.pos), 'base'));
+  return li;
+}
+
+async function caricaClassifica() {
+  const righe = posizioni(ok(await sb.rpc('classifica')));
+  const podio = righe.slice(0, 3);
+  // ordine sul palco: 2° a sinistra, 1° al centro, 3° a destra
+  const palco = [podio[1], podio[0], podio[2]].filter(Boolean);
+  $('cl-podio').replaceChildren(...palco.map(gradinoPodio));
+  $('cl-podio').hidden = !righe.length;
+  $('cl-resto').replaceChildren(
+    ...righe.slice(3).map((r) => {
+      const li = document.createElement('li');
+      li.append(elemento('span', String(r.pos), 'pastiglia'));
+      const chi = elemento('div', '', 'chi');
+      chi.append(elemento('b', r.nome), r.squadra ? elemento('span', r.squadra, 'squadra') : '');
+      const punti = elemento('div', '', 'punti');
+      punti.append(elemento('b', String(r.totale)), elemento('span', dettaglio(r), 'nota'));
+      li.append(chi, punti);
+      return li;
+    })
   );
+  $('cl-vuota').hidden = !!righe.length;
 }
 
 async function caricaMissioni() {
   await impostazioniPronte;
-  const [mie, classifica] = await Promise.all([
-    sb.from('assegnazioni').select('id, completata, missioni(titolo, descrizione, punti)').eq('user_id', utente.id).order('id').then(ok),
-    imp?.classifica_visibile ? sb.rpc('classifica').then(ok) : [],
-  ]);
+  const mie = ok(await sb.from('assegnazioni').select('id, completata, missioni(titolo, descrizione, punti)').eq('user_id', utente.id).order('id'));
   $('mm-elenco').replaceChildren(
     ...(mie.length
       ? mie.map((a) => {
@@ -508,8 +557,6 @@ async function caricaMissioni() {
         })
       : [elemento('li', 'Per ora nessuna missione: torna più tardi!')])
   );
-  $('mm-classifica-box').hidden = !imp?.classifica_visibile;
-  mostraClassifica($('mm-classifica'), classifica);
 }
 
 // ── Missioni: gestione degli organizzatori ─────────────────────────────────
@@ -530,11 +577,10 @@ $('annulla-modifica').onclick = () => impostaModificaMissione(null);
 
 async function caricaGestione() {
   await impostazioniPronte;
-  const [missioni, persone, assegnazioni, classifica] = await Promise.all([
+  const [missioni, persone, assegnazioni] = await Promise.all([
     sb.from('missioni').select('*').order('id').then(ok),
     sb.from('risposte').select('user_id, nome_cognome').eq('stato', 'approvato').eq('partecipa', 'si').order('nome_cognome').then(ok),
     sb.from('assegnazioni').select('id, user_id, missione_id, completata').order('id').then(ok),
-    sb.rpc('classifica').then(ok),
   ]);
   gestione = { missioni, persone, assegnazioni };
   $('gm-numero').textContent = `(${missioni.length})`;
@@ -655,33 +701,40 @@ async function caricaGestione() {
         })
       : [elemento('p', 'Nessun partecipante approvato con «Sì»: approvali dalla pagina Organizzatori.', 'nota')])
   );
-  mostraClassifica($('gm-classifica'), classifica);
 }
 
-// ── Cancellazione di più missioni insieme ──
-const selezionate = () => [...document.querySelectorAll('.scelta-missione:checked')].map((c) => Number(c.value));
-function aggiornaSelezione() {
-  const tutte = document.querySelectorAll('.scelta-missione').length;
-  const n = selezionate().length;
-  $('elimina-selezionate').disabled = !n;
-  $('elimina-selezionate').textContent = n ? `Elimina selezionate (${n})` : 'Elimina selezionate';
-  $('seleziona-tutte').checked = !!tutte && n === tutte;
-  $('seleziona-tutte').indeterminate = n > 0 && n < tutte;
+// ── Cancellazione di più elementi insieme (missioni, bonus/malus) ──
+// Caselle con classe `classe` e value = id; restituisce la funzione che aggiorna "Seleziona tutte" e il pulsante.
+function selezioneMultipla(classe, idTutte, idElimina, elimina) {
+  const caselle = () => [...document.querySelectorAll('.' + classe)];
+  const scelte = () => caselle().filter((c) => c.checked).map((c) => Number(c.value));
+  function aggiorna() {
+    const tutte = caselle().length;
+    const n = scelte().length;
+    $(idElimina).disabled = !n;
+    $(idElimina).textContent = n ? `Elimina selezionate (${n})` : 'Elimina selezionate';
+    $(idTutte).checked = !!tutte && n === tutte;
+    $(idTutte).indeterminate = n > 0 && n < tutte;
+  }
+  $(idTutte).onchange = (e) => {
+    for (const c of caselle()) c.checked = e.target.checked;
+    aggiorna();
+  };
+  $(idElimina).onclick = () => {
+    const ids = scelte();
+    if (ids.length) elimina(ids);
+  };
+  return aggiorna;
 }
-$('seleziona-tutte').onchange = (e) => {
-  for (const c of document.querySelectorAll('.scelta-missione')) c.checked = e.target.checked;
-  aggiornaSelezione();
-};
-$('elimina-selezionate').onclick = () => {
-  const ids = selezionate();
-  if (!ids.length || !confirm(`Eliminare ${ids.length} missioni? Verranno tolte anche a chi le ha assegnate, con i loro punti. Non si torna indietro.`)) return;
+const aggiornaSelezione = selezioneMultipla('scelta-missione', 'seleziona-tutte', 'elimina-selezionate', (ids) => {
+  if (!confirm(`Eliminare ${ids.length} missioni? Verranno tolte anche a chi le ha assegnate, con i loro punti. Non si torna indietro.`)) return;
   prova(async () => {
     ok(await sb.from('missioni').delete().in('id', ids));
     if (ids.includes(modificaId)) impostaModificaMissione(null);
     avviso(`${ids.length} missioni eliminate.`);
     await caricaGestione();
   });
-};
+});
 
 $('f-auto').onsubmit = (e) => {
   e.preventDefault();
@@ -866,6 +919,278 @@ $('scarica-tutte').onclick = () => {
       scaricaBlob(await zip.generateAsync({ type: 'blob' }), 'capodanno-foto.zip');
     } finally {
       $('f-avanzamento').textContent = '';
+      b.disabled = false;
+    }
+  });
+};
+
+// ── FantaCapodanno ─────────────────────────────────────────────────────────
+// Le regole (max 5, niente sé stessi, scadenze, catalogo segreto) le fa rispettare il database (06-fanta.sql);
+// qui si guida solo la scelta e si mostra.
+const MAX_SQUADRA = 5;
+const passato = (iso) => !!iso && new Date() >= new Date(iso);
+const conSegno = (n) => (n > 0 ? `+${n}` : String(n));
+
+// Squadre: una riga per membro da fanta_squadre(), raggruppate in schede con il totale (capitano ×2).
+function mostraSquadre(box, righe) {
+  const perSquadra = new Map();
+  for (const r of righe) {
+    const k = `${r.giocatore}\u0000${r.squadra}`;
+    perSquadra.set(k, [...(perSquadra.get(k) ?? []), r]);
+  }
+  box.replaceChildren(
+    ...(perSquadra.size
+      ? [...perSquadra.values()].map((membri) => {
+          const totale = membri.reduce((t, m) => t + m.punti * (m.capitano ? 2 : 1), 0);
+          const scheda = elemento('article', '', 'scheda');
+          const ul = elemento('ul', '', 'fa-membri');
+          ul.append(...membri.map((m) => elemento('li', `${m.membro}${m.capitano ? ' (capitano, ×2)' : ''} — ${m.punti} punti`)));
+          scheda.append(elemento('h3', membri[0].squadra), elemento('p', `di ${membri[0].giocatore} · ${totale} punti`, 'nota'), ul);
+          return scheda;
+        })
+      : [elemento('p', 'Ancora nessuna squadra.', 'nota')])
+  );
+}
+
+function aggiornaScelta() {
+  const membri = [...$('fa-scelta').querySelectorAll('input[name="membro"]')];
+  const n = membri.filter((c) => c.checked).length;
+  for (const c of membri) {
+    if (!c.checked) c.disabled = n >= MAX_SQUADRA;
+    const cap = $('fa-scelta').querySelector(`input[name="capitano"][value="${c.value}"]`);
+    cap.disabled = !c.checked;
+    if (!c.checked) cap.checked = false;
+  }
+  $('fa-contatore').textContent = `(${n}/${MAX_SQUADRA})`;
+}
+$('fa-scelta').onchange = aggiornaScelta;
+
+async function caricaFanta() {
+  await impostazioniPronte;
+  const [invitati, mia, squadre] = await Promise.all([
+    sb.rpc('fanta_invitati').then(ok),
+    sb.rpc('fanta_mia_squadra').then(ok),
+    sb.rpc('fanta_squadre').then(ok), // vuota finché le squadre non sono bloccate (organizzatori: sempre piena)
+  ]);
+  const bloccate = passato(imp?.fanta_scadenza_squadre);
+  const gioco = invitati.some((i) => i.user_id === utente.id); // solo i confermati possono avere una squadra
+  const stato = [
+    bloccate
+      ? 'Squadre bloccate: ora si vedono quelle di tutti.'
+      : imp?.fanta_scadenza_squadre
+        ? `Puoi creare e cambiare la squadra fino al ${data(imp.fanta_scadenza_squadre)}.`
+        : 'Puoi creare e cambiare la squadra quando vuoi.',
+    passato(imp?.fanta_fine_punti) ? 'Punti chiusi: la classifica è definitiva.' : '',
+    gioco ? '' : 'Per giocare devi essere un partecipante confermato (approvato, con «Sì»).',
+  ];
+  $('fa-stato').textContent = stato.filter(Boolean).join(' ');
+
+  const f = $('f-squadra');
+  f.nome.value = mia[0]?.nome ?? '';
+  const scelti = new Set(mia.map((r) => r.membro_id).filter(Boolean));
+  const capitano = mia.find((r) => r.capitano)?.membro_id;
+  const altri = invitati.filter((i) => i.user_id !== utente.id);
+  $('fa-scelta').replaceChildren(
+    ...(altri.length
+      ? altri.map((i) => {
+          const membro = Object.assign(document.createElement('input'), { type: 'checkbox', name: 'membro', value: i.user_id, checked: scelti.has(i.user_id) });
+          const lm = elemento('label', '', 'spunta');
+          lm.append(membro, elemento('span', i.nome));
+          const cap = Object.assign(document.createElement('input'), { type: 'radio', name: 'capitano', value: i.user_id, checked: capitano === i.user_id });
+          const lc = elemento('label', '', 'spunta capitano');
+          lc.append(cap, elemento('span', 'Capitano'));
+          cap.setAttribute('aria-label', `${i.nome} capitano`);
+          const li = document.createElement('li');
+          li.append(lm, lc);
+          return li;
+        })
+      : [elemento('li', 'Ancora nessun altro partecipante confermato.', 'nota')])
+  );
+  aggiornaScelta();
+  $('fa-campi').disabled = bloccate || !gioco;
+
+  const perPunti = [...invitati].sort((a, b) => b.punti - a.punti || a.nome.localeCompare(b.nome, 'it'));
+  $('fa-punti').replaceChildren(
+    ...(perPunti.length ? perPunti.map((i) => elemento('li', `${i.nome} — ${i.punti} punti`)) : [elemento('li', 'Ancora nessun partecipante confermato.', 'nota')])
+  );
+  $('fa-squadre-box').hidden = !bloccate;
+  if (bloccate) mostraSquadre($('fa-squadre'), squadre);
+}
+
+$('f-squadra').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const membri = [...f.querySelectorAll('input[name="membro"]:checked')].map((c) => c.value);
+  const capitano = f.querySelector('input[name="capitano"]:checked')?.value;
+  if (!membri.length) return avviso('Scegli almeno una persona per la squadra.', true);
+  if (!capitano) return avviso('Scegli il capitano tra i membri spuntati.', true);
+  prova(async () => {
+    ok(await sb.rpc('fanta_salva_squadra', { p_nome: f.nome.value.trim(), p_membri: membri, p_capitano: capitano }));
+    avviso('Squadra salvata 🏆');
+    await caricaFanta();
+  }, f);
+};
+
+// ── FantaCapodanno: gestione degli organizzatori ──
+let modificaVoceId = null;
+let vociFanta = [];
+
+function impostaModificaVoce(v) {
+  const f = $('f-voce');
+  modificaVoceId = v?.id ?? null;
+  f.testo.value = v?.testo ?? '';
+  f.punti.value = v?.punti ?? 10;
+  $('gf-titolo-form').textContent = v ? 'Modifica bonus o malus' : 'Nuovo bonus o malus';
+  $('gf-annulla-modifica').hidden = !v;
+  if (v) f.testo.focus();
+}
+$('gf-annulla-modifica').onclick = () => impostaModificaVoce(null);
+
+const aggiornaSelezioneVoci = selezioneMultipla('scelta-voce', 'gf-seleziona-tutte', 'gf-elimina-selezionate', (ids) => {
+  if (!confirm(`Eliminare ${ids.length} bonus/malus? Verranno tolti anche a chi li ha ricevuti, con i loro punti. Non si torna indietro.`)) return;
+  prova(async () => {
+    ok(await sb.from('fanta_voci').delete().in('id', ids));
+    if (ids.includes(modificaVoceId)) impostaModificaVoce(null);
+    avviso(`${ids.length} bonus/malus eliminati.`);
+    await caricaGestioneFanta();
+  });
+});
+
+async function caricaGestioneFanta() {
+  await impostazioniPronte;
+  const [voci, dati, invitati, squadre] = await Promise.all([
+    sb.from('fanta_voci').select('*').order('punti', { ascending: false }).order('testo').then(ok),
+    sb.from('fanta_punti').select('id, voce_id, user_id').order('id').then(ok),
+    sb.rpc('fanta_invitati').then(ok),
+    sb.rpc('fanta_squadre').then(ok),
+  ]);
+  vociFanta = voci;
+  const chiusi = passato(imp?.fanta_fine_punti);
+  $('gf-stato').textContent = [
+    imp?.fanta_visibile ? 'Il FantaCapodanno è visibile ai partecipanti.' : 'Il FantaCapodanno è nascosto: accendilo da Impostazioni quando è pronto.',
+    imp?.fanta_scadenza_squadre ? `Squadre ${passato(imp.fanta_scadenza_squadre) ? 'bloccate dal' : 'modificabili fino al'} ${data(imp.fanta_scadenza_squadre)}.` : 'Squadre senza scadenza.',
+    chiusi ? 'Punti chiusi: classifica definitiva.' : imp?.fanta_fine_punti ? `Punti aperti fino al ${data(imp.fanta_fine_punti)}.` : 'Punti aperti, senza limite.',
+  ].join(' ');
+
+  $('gf-numero').textContent = `(${voci.length})`;
+  $('gf-catalogo').replaceChildren(
+    ...(voci.length
+      ? voci.map((v) => {
+          const casella = Object.assign(document.createElement('input'), { type: 'checkbox', value: v.id, className: 'scelta-voce' });
+          casella.setAttribute('aria-label', `Seleziona «${v.testo}»`);
+          casella.onchange = aggiornaSelezioneVoci;
+          const azioni = elemento('div', '', 'riga-bottoni');
+          azioni.append(
+            bottone('Modifica', '', () => impostaModificaVoce(v)),
+            bottone('Elimina', 'pericolo', () => {
+              if (!confirm(`Eliminare «${v.testo}»? Verrà tolto anche a chi l'ha ricevuto.`)) return;
+              prova(async () => {
+                ok(await sb.from('fanta_voci').delete().eq('id', v.id));
+                if (modificaVoceId === v.id) impostaModificaVoce(null);
+                await caricaGestioneFanta();
+              });
+            })
+          );
+          return riga([casella, v.testo, conSegno(v.punti), azioni]);
+        })
+      : [riga(['', 'Nessun bonus o malus: aggiungili qui sopra.', '', ''])])
+  );
+  aggiornaSelezioneVoci();
+
+  const perId = new Map(voci.map((v) => [v.id, v]));
+  $('gf-persone').replaceChildren(
+    ...(invitati.length
+      ? invitati.map((p) => {
+          const sue = dati.filter((d) => d.user_id === p.user_id);
+          const scheda = elemento('article', '', 'scheda');
+          scheda.append(elemento('h3', p.nome), elemento('p', `${p.punti} punti`, 'nota'));
+          const ul = elemento('ul', '', 'assegnate');
+          for (const d of sue) {
+            const v = perId.get(d.voce_id);
+            const li = document.createElement('li');
+            const togli = bottone('✕', 'pericolo', () => {
+              if (!confirm(`Togliere «${v.testo}» a ${p.nome}?`)) return;
+              prova(async () => {
+                ok(await sb.from('fanta_punti').delete().eq('id', d.id));
+                await caricaGestioneFanta();
+              });
+            });
+            togli.setAttribute('aria-label', `Togli «${v.testo}» a ${p.nome}`);
+            togli.disabled = chiusi;
+            li.append(elemento('span', `${v.testo} (${conSegno(v.punti)})`), togli);
+            ul.append(li);
+          }
+          scheda.append(ul);
+          const libere = voci.filter((v) => !sue.some((d) => d.voce_id === v.id));
+          if (libere.length && !chiusi) {
+            const scelta = document.createElement('select');
+            scelta.setAttribute('aria-label', `Bonus o malus da dare a ${p.nome}`);
+            scelta.append(new Option('Scegli bonus o malus…', ''), ...libere.map((v) => new Option(`${v.testo} (${conSegno(v.punti)})`, v.id)));
+            const dai = bottone('Dai', '', () => {
+              if (!scelta.value) return scelta.focus();
+              prova(async () => {
+                ok(await sb.from('fanta_punti').insert({ voce_id: Number(scelta.value), user_id: p.user_id }));
+                await caricaGestioneFanta();
+              });
+            });
+            const riga2 = elemento('div', '', 'riga-bottoni');
+            riga2.append(scelta, dai);
+            scheda.append(riga2);
+          }
+          return scheda;
+        })
+      : [elemento('p', 'Nessun partecipante confermato: approvali dalla pagina Organizzatori.', 'nota')])
+  );
+  mostraSquadre($('gf-squadre'), squadre);
+}
+
+$('f-voce').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.reportValidity()) return;
+  const dati = { testo: f.testo.value.trim(), punti: Number(f.punti.value) };
+  prova(async () => {
+    if (modificaVoceId) ok(await sb.from('fanta_voci').update(dati).eq('id', modificaVoceId));
+    else ok(await sb.from('fanta_voci').insert(dati));
+    avviso(modificaVoceId ? 'Bonus/malus aggiornato.' : 'Bonus/malus aggiunto.');
+    impostaModificaVoce(null);
+    await caricaGestioneFanta();
+  }, f);
+};
+
+let vociDaImportare = [];
+$('f-importa-voci').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  prova(async () => {
+    const testo = f.file.files[0] ? await f.file.files[0].text() : f.testo.value;
+    if (!testo.trim()) throw new Error('Scegli un file o incolla l’elenco.');
+    const { nuove, saltate, ignorate } = leggiVoci(testo, vociFanta.map((v) => v.testo));
+    vociDaImportare = nuove;
+    const note = [saltate && `${saltate} già nel catalogo o ripetute`, ignorate && `${ignorate} righe ignorate perché senza punti alla fine`].filter(Boolean);
+    $('gf-imp-titolo').textContent = `${nuove.length} bonus/malus nuovi` + (note.length ? ` (${note.join('; ')})` : '');
+    $('gf-imp-elenco').replaceChildren(...nuove.map((v) => elemento('li', `${v.testo} (${conSegno(v.punti)})`)));
+    $('gf-imp-conferma').hidden = !nuove.length;
+    $('gf-anteprima').hidden = false;
+  }, f);
+};
+const chiudiImportVoci = () => {
+  vociDaImportare = [];
+  $('gf-anteprima').hidden = true;
+  $('f-importa-voci').reset();
+};
+$('gf-imp-annulla').onclick = chiudiImportVoci;
+$('gf-imp-conferma').onclick = () => {
+  const b = $('gf-imp-conferma');
+  b.disabled = true;
+  prova(async () => {
+    try {
+      ok(await sb.from('fanta_voci').insert(vociDaImportare));
+      avviso(`${vociDaImportare.length} bonus/malus aggiunti al catalogo.`);
+      chiudiImportVoci();
+      await caricaGestioneFanta();
+    } finally {
       b.disabled = false;
     }
   });

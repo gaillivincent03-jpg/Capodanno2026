@@ -155,8 +155,6 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 .assegnate li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .assegnate .spunta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .scheda h3 { margin: 0; }
-.classifica { padding-left: 1.5rem; font-variant-numeric: tabular-nums; }
-.classifica li { padding: .2rem 0; }
 
 .piede { display: flex; justify-content: center; align-items: center; gap: 1rem;padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
 
@@ -187,3 +185,60 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 .sezione { margin: .5rem 0; }
 .sezione summary { cursor: pointer; }
 .sezione summary h3 { display: inline; }
+
+/* FantaCapodanno */
+.fa-scelta { list-style: none; padding: 0; display: grid; gap: .35rem; }
+.fa-scelta li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; border-bottom: 1px solid var(--bordo); padding: .25rem 0; }
+.fa-scelta .spunta { margin: 0; min-width: 0; }
+.fa-scelta .capitano { color: var(--oro-chiaro); font-size: .9rem; }
+.fa-scelta input:disabled + span { opacity: .5; }
+.fa-punti { columns: 2 14rem; padding-left: 1.1rem; }
+.fa-membri { padding-left: 1.1rem; margin: .25rem 0 0; }
+
+/* Classifica: podio + elenco */
+.vai-classifica { margin: 1.25rem 0 0; }
+.podio {
+  list-style: none; padding: 0; margin: 2rem 0 1.5rem;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .5rem;
+  font-variant-numeric: tabular-nums;
+}
+.podio:has(> :only-child) { grid-template-columns: minmax(0, 14rem); justify-content: center; }
+.podio:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 12rem)); justify-content: center; }
+.gradino { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.gradino .medaglia { font-size: 2.6rem; line-height: 1; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .5)); }
+.gradino.pos-1 .medaglia { font-size: 3.4rem; }
+.gradino .chi { display: flex; flex-direction: column; margin: .35rem 0 .15rem; min-width: 0; max-width: 100%; }
+.gradino .chi b { overflow-wrap: anywhere; font-size: 1.05rem; }
+.squadra { color: var(--oro-chiaro); font-size: .85rem; font-style: italic; overflow-wrap: anywhere; }
+.gradino .punti { margin: 0; color: var(--tenue); }
+.gradino .punti b { color: var(--testo); font-size: 1.5rem; }
+.gradino.pos-1 .punti b { color: var(--oro-chiaro); font-size: 1.9rem; }
+.gradino .dettaglio { margin: 0 0 .4rem; font-size: .78rem; }
+.gradino .base {
+  width: 100%; display: grid; place-items: center;
+  border-radius: 10px 10px 4px 4px; font-size: 2rem; font-weight: 800; color: rgb(0 0 0 / .55);
+  transform-origin: bottom; animation: sali .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+.pos-1 .base { height: 9rem; background: linear-gradient(180deg, #ffe7a3, var(--oro) 55%, #a87a1e); box-shadow: 0 0 32px rgb(232 182 76 / .45); }
+.pos-2 .base { height: 6.5rem; background: linear-gradient(180deg, #f4f4f6, #b8bcc4 55%, #7d828c); animation-delay: .12s; }
+.pos-3 .base { height: 5rem; background: linear-gradient(180deg, #f1c49a, #c07a3f 55%, #7e4a22); animation-delay: .24s; }
+@keyframes sali { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gradino .base { animation: none; } }
+@media (max-width: 420px) {
+  .podio { gap: .3rem; }
+  .gradino .medaglia { font-size: 2rem; }
+  .gradino.pos-1 .medaglia { font-size: 2.6rem; }
+  .gradino .chi b { font-size: .9rem; }
+  .gradino .punti b, .gradino.pos-1 .punti b { font-size: 1.2rem; }
+  .gradino .dettaglio { font-size: .7rem; }
+  .pos-1 .base { height: 7rem; } .pos-2 .base { height: 5rem; } .pos-3 .base { height: 3.8rem; }
+}
+
+.cl-resto { list-style: none; padding: 0; display: grid; gap: .5rem; font-variant-numeric: tabular-nums; }
+.cl-resto li { display: flex; align-items: center; gap: .75rem; background: var(--carta); border: 1px solid var(--bordo); border-radius: var(--raggio); padding: .6rem .9rem; }
+.cl-resto .pastiglia { flex: none; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--oro); color: var(--oro-chiaro); font-weight: 700; }
+.cl-resto .chi { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cl-resto .chi b { overflow-wrap: anywhere; }
+.cl-resto .punti { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.cl-resto .punti b { font-size: 1.25rem; }
+.cl-resto .punti .nota { font-size: .75rem; }

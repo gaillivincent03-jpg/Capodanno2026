@@ -108,8 +108,8 @@ export function assegnaBilanciate({ persone, missioni, assegnazioni, richieste, 
 
 // Missioni da un elenco "F01 – testo" (una per riga; le altre righe, es. titoletti, si ignorano)
 // oppure da un JSON [ {titolo, descrizione, punti} ] / { "missioni": [ … ] }. Salta i titoli già nel catalogo o ripetuti.
-// Senza "punti", li ricava dal codice: F01 facile = 1, M03 medio = 2, D02 difficile = 3.
-const PUNTI_CODICE = { F: 1, M: 2, D: 3 };
+// Senza "punti", li ricava dal codice: F01 facile = 10, M03 medio = 20, D02 difficile = 30.
+const PUNTI_CODICE = { F: 10, M: 20, D: 30 };
 const RIGA_MISSIONE = /^\s*([FMD]\d+)\s*[–—:.-]\s*(.+?)\s*$/i;
 function elencoDaJson(t) {
   const inizio = t.search(/[[{]/);
@@ -147,4 +147,40 @@ export function leggiMissioni(testo, esistenti = []) {
     nuove.push({ titolo, descrizione, punti });
   });
   return { nuove, saltate, ignorate };
+}
+
+// Bonus/malus del FantaCapodanno da un elenco, una voce per riga, con i punti alla fine:
+// "Brinda con il barista: +10", "Rompe un bicchiere -5", "Balla sul tavolo – +3". Salta le voci già nel catalogo o ripetute.
+const RIGA_VOCE = /^\s*(.+?)\s*(?::\s*([+\-−]?\d+)|\s([+\-−]\d+))\s*(?:punti|pt|p)?\.?\s*$/i;
+export function leggiVoci(testo, esistenti = []) {
+  const righe = String(testo ?? '').split(/\r?\n/).filter((r) => r.trim());
+  const visti = new Set(esistenti.map((s) => s.trim().toLowerCase()));
+  const nuove = [];
+  let saltate = 0;
+  let ignorate = 0;
+  for (const r of righe) {
+    const m = r.match(RIGA_VOCE);
+    const voce = m?.[1].replace(/[\s:–—-]+$/, '').trim();
+    const punti = m && Number((m[2] ?? m[3]).replace('−', '-'));
+    if (!voce || voce.length > 200 || !Number.isInteger(punti) || Math.abs(punti) > 1000) {
+      ignorate++;
+      continue;
+    }
+    if (visti.has(voce.toLowerCase())) {
+      saltate++;
+      continue;
+    }
+    visti.add(voce.toLowerCase());
+    nuove.push({ testo: voce, punti });
+  }
+  return { nuove, saltate, ignorate };
+}
+
+// Posizioni con i pari merito (1, 1, 3…): stesso totale = stessa posizione. Le righe arrivano già ordinate per totale.
+export function posizioni(righe) {
+  let pos = 0;
+  return righe.map((r, i) => {
+    if (i === 0 || righe[i - 1].totale !== r.totale) pos = i + 1;
+    return { ...r, pos };
+  });
 }
