@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js';
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js';
 
 test('conto alla rovescia', () => {
   const t = tempoMancante(MEZZANOTTE, new Date('2026-12-30T22:58:57+01:00'));
@@ -132,4 +132,18 @@ test('posizioni con pari merito', () => {
   const r = posizioni([{ totale: 50 }, { totale: 50 }, { totale: 30 }, { totale: 20 }, { totale: 20 }, { totale: 5 }]);
   assert.deepEqual(r.map((x) => x.pos), [1, 1, 3, 4, 4, 6]);
   assert.deepEqual(posizioni([]), []);
+});
+
+test('schede agente: id, difficoltà e gruppi da 4', () => {
+  const id = '3f2a9c10-1111-2222-3333-444455556666';
+  assert.match(idAgente(id), /^AG-\d{4}$/);
+  assert.equal(idAgente(id), idAgente(id));
+  assert.equal(idAgente(id), `AG-${String(0x3f2a9c10 % 10000).padStart(4, '0')}`);
+  assert.equal(difficolta('F64', 10), 'FACILE');
+  assert.equal(difficolta('m03', 1), 'MEDIA');
+  assert.equal(difficolta('D02'), 'DIFFICILE');
+  assert.equal(difficolta('Balla', 20), 'MEDIA');
+  assert.equal(difficolta('Balla', 7), '');
+  assert.deepEqual(aGruppi([1, 2, 3, 4, 5, 6], 4), [[1, 2, 3, 4], [5, 6]]);
+  assert.deepEqual(aGruppi([], 4), []);
 });

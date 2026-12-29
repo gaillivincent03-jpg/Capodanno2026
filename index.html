@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://xmmmvgzpzllkwlrkwdnn.supabase.co" crossorigin>
-  <link rel="stylesheet" href="style.css?v=17">
-  <script type="module" src="app.js?v=17"></script>
+  <link rel="stylesheet" href="style.css?v=21">
+  <script type="module" src="app.js?v=21"></script>
 </head>
 <body>
   <canvas id="fuochi" aria-hidden="true"></canvas>
@@ -158,7 +158,7 @@
 
     <!-- ORGANIZZATORI -->
     <section id="v-organizzatori" class="vista" hidden>
-      <div class="pannello">
+      <div class="pannello largo">
         <h1>Organizzatori</h1>
         <div class="numeri">
           <div><b id="o-si">0</b><span>Sì approvati</span></div>
@@ -170,8 +170,8 @@
         <button type="button" class="bottone secondario" id="esporta">Scarica CSV (Excel)</button>
 
         <h2>Risposte</h2>
-        <div class="tabella"><table>
-          <thead><tr><th>Nome</th><th>Email</th><th>Partecipa</th><th>Stato</th><th>Allergie</th><th>Proposte</th><th>Aggiornato</th><th><span class="sr">Azioni</span></th></tr></thead>
+        <div class="tabella"><table class="t-risposte">
+          <thead><tr><th>Persona</th><th>Risposta</th><th>Allergie</th><th>Proposte</th><th>Aggiornato</th><th><span class="sr">Azioni</span></th></tr></thead>
           <tbody id="o-risposte"></tbody>
         </table></div>
 
@@ -179,7 +179,7 @@
         <ul id="o-allergie"></ul>
 
         <h2>Account registrati</h2>
-        <div class="tabella"><table>
+        <div class="tabella"><table class="t-account">
           <thead><tr><th>Email</th><th>Ruolo</th><th><span class="sr">Azione</span></th></tr></thead>
           <tbody id="o-profili"></tbody>
         </table></div>
@@ -191,7 +191,7 @@
       <div class="pannello">
         <h1><span aria-hidden="true">🕵️</span> Le mie missioni segrete</h1>
         <p class="nota">Non dirle a nessuno! Sono gli organizzatori a segnarle come completate.</p>
-        <ul class="missioni" id="mm-elenco"></ul>
+        <div class="schede-agente" id="mm-elenco"></div>
         <p class="vai-classifica" data-se="classifica"><a href="#classifica">Vedi la classifica <span aria-hidden="true">→</span></a></p>
       </div>
     </section>
@@ -280,6 +280,8 @@
         </form>
 
         <h2>Assegnazioni <small class="nota">(solo chi è approvato e ha detto Sì)</small></h2>
+        <p class="nota">«Stampa schede» prepara una pagina A4 orizzontale per ogni partecipante (4 missioni per pagina). Nella finestra di stampa attiva «Grafica di sfondo», sennò il nero e l'oro non escono.</p>
+        <button type="button" class="bottone secondario" id="stampa-schede"><span aria-hidden="true">🖨️</span> Stampa schede</button>
         <div class="schede" id="gm-persone"></div>
 
         <p class="vai-classifica" data-se="classifica"><a href="#classifica">Vedi la classifica <span aria-hidden="true">→</span></a></p>
@@ -493,5 +495,6 @@
     <a href="#privacy">Privacy</a>
     <button type="button" class="link" id="ferma-fuochi" hidden>Ferma fuochi</button>
   </footer>
+  <div id="stampa"></div>
 </body>
 </html>

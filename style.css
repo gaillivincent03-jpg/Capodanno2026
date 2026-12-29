@@ -125,6 +125,33 @@ input[readonly] { color: var(--tenue); }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--bordo); vertical-align: top; overflow-wrap: anywhere; }
 th { color: var(--tenue); font-weight: 600; }
+.pannello.largo { max-width: 60rem; }
+.persona { display: flex; flex-direction: column; min-width: 9rem; }
+.persona small { color: var(--tenue); font-size: .8rem; }
+.risposta { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
+.t-risposte td:nth-child(1), .t-risposte td:nth-child(2), .t-account td:nth-child(2) { white-space: nowrap; overflow-wrap: normal; }
+.t-risposte th, .t-risposte td:last-child { white-space: nowrap; overflow-wrap: normal; }
+.t-risposte td:last-child .riga-bottoni { flex-wrap: nowrap; }
+.t-risposte td:nth-child(5) { color: var(--tenue); font-size: .82rem; min-width: 5.5rem; }
+.t-risposte td:nth-child(3), .t-risposte td:nth-child(4) { overflow-wrap: break-word; min-width: 8rem; }
+.t-risposte td:last-child .riga-bottoni, .t-account td:last-child { justify-content: flex-end; text-align: right; }
+/* telefono e tablet: ogni risposta diventa una scheda, le celle vuote spariscono */
+@media (max-width: 960px) {
+  .t-risposte thead { display: none; }
+  .t-risposte, .t-risposte tbody { display: block; }
+  .t-risposte tr { display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; padding: .75rem; margin-bottom: .6rem; border: 1px solid var(--bordo); border-radius: var(--raggio); }
+  .t-risposte td { border: 0; padding: 0; min-width: 0; grid-column: 1 / -1; }
+  .t-risposte td:nth-child(1) { grid-column: 1; }
+  .t-risposte td:nth-child(2) { grid-column: 2; }
+  .t-risposte .risposta { align-items: flex-end; }
+  .t-risposte td:empty { display: none; }
+  .t-risposte td[data-etichetta]::before { content: attr(data-etichetta) ": "; color: var(--tenue); font-size: .82rem; }
+  .t-risposte td:last-child .riga-bottoni { justify-content: stretch; }
+  .t-risposte td:last-child .bottone { flex: 1; }
+  .persona { min-width: 0; }
+  .t-risposte td:nth-child(1) { white-space: normal; overflow-wrap: anywhere; }
+  .t-risposte td:last-child .riga-bottoni { flex-wrap: wrap; }
+}
 
 .lucchetto {
   max-width: 30rem; margin: 1.25rem auto; padding: .9rem 1rem; border: 1px dashed var(--oro);
@@ -245,3 +272,186 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 
 /* Errore accanto al pulsante (es. capitano mancante) */
 .errore-campo { color: var(--rosso); font-weight: 600; margin: .5rem 0; }
+
+/* ── Scheda «Operazione Capodanno» (Le mie missioni + stampa) ───────────────── */
+.schede-agente { display: grid; gap: 1.25rem; margin-top: 1rem; }
+.agente {
+  --perg: #efe7d6; --inch: #141217;
+  position: relative; overflow: hidden; isolation: isolate; container-type: inline-size;
+  background: radial-gradient(ellipse at 70% 10%, #2a2416 0%, #0e0d10 55%) , #0e0d10;
+  border: 2px solid var(--oro); border-radius: 6px;
+  padding: 1.1rem 1.1rem .8rem; color: var(--testo);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.agente::before { /* cornice interna */
+  content: ""; position: absolute; inset: 6px; border: 1px solid rgb(232 182 76 / .45); border-radius: 3px; pointer-events: none; z-index: -1;
+}
+.agente::after { /* strisce oro in alto a destra */
+  content: ""; position: absolute; top: -10px; right: -10px; width: 90px; height: 50px;
+  background: repeating-linear-gradient(135deg, var(--oro) 0 8px, transparent 8px 16px); opacity: .9; z-index: -1;
+}
+.ag-testa { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; margin-bottom: .8rem; }
+.ag-logo { width: 4.6rem; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--oro); overflow: hidden; box-shadow: 0 0 0 4px rgb(232 182 76 / .15); }
+.ag-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ag-titoli { text-align: center; min-width: 0; }
+.ag-titoli p { margin: 0; text-transform: uppercase; }
+.ag-sopra { letter-spacing: .45em; font-size: 1rem; color: #f3efe6; }
+.ag-titolo {
+  font: 700 clamp(1.5rem, 6.2cqi, 3.4rem)/1 Georgia, "Times New Roman", serif; letter-spacing: .04em;
+  background: linear-gradient(180deg, #fff1c4, var(--oro) 55%, #a8781c); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ag-sotto { letter-spacing: .32em; font-size: .78rem; color: #e9dfc7; margin-top: .2rem !important; }
+.ag-timbro {
+  margin: 0; padding: .25rem .6rem; border: 3px double var(--oro); border-radius: 6px; transform: rotate(-8deg);
+  font: 800 1.15rem/1 Georgia, serif; color: var(--oro); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap;
+}
+.ag-carta { background: var(--perg); color: var(--inch); border-radius: 4px; padding: .7rem .8rem .8rem; box-shadow: inset 0 0 0 1px #b9a77f; }
+.ag-dati { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1.5rem; padding-bottom: .6rem; margin-bottom: .7rem; border-bottom: 1.5px solid var(--inch); }
+.ag-campo { margin: 0; display: flex; align-items: center; gap: .5rem; min-width: 0; text-transform: uppercase; font-size: .95rem; }
+.ag-campo b { flex: 1; min-width: 0; border-bottom: 1.5px solid var(--inch); padding: 0 .2rem; overflow-wrap: anywhere; text-transform: none; font-size: 1.05rem; }
+.ag-ic { width: 1.5rem; flex: none; display: inline-flex; }
+.ag-ic svg, .ag-icona svg { width: 100%; height: auto; }
+.ag-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.ag-missione { border: 2px solid var(--inch); border-radius: 6px; overflow: hidden; background: #f6f0e3; display: flex; flex-direction: column; }
+.ag-intestazione { display: flex; align-items: stretch; justify-content: space-between; background: var(--inch); color: #f3efe6; min-height: 2.1rem; }
+.ag-intestazione h3 { margin: 0; padding: .3rem .7rem; font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase; align-self: center; }
+.ag-livello {
+  display: flex; align-items: center; padding: 0 .8rem 0 1.6rem; font-weight: 800; font-style: italic; font-size: .9rem; color: var(--inch);
+  background: linear-gradient(180deg, #f3d488, var(--oro)); clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%);
+}
+.ag-corpo { flex: 1; display: grid; grid-template-columns: 3rem 1fr auto; align-items: center; gap: .7rem; padding: .6rem .7rem; }
+.ag-icona { color: var(--inch); display: flex; }
+.ag-obiettivo { border-left: 2px solid var(--oro); padding-left: .7rem; min-width: 0; }
+.ag-obiettivo b { text-transform: uppercase; font-size: .9rem; }
+.ag-obiettivo p { margin: .15rem 0 0; font-style: italic; line-height: 1.3; overflow-wrap: anywhere; }
+.ag-casella { width: 2rem; height: 2rem; border: 2px solid var(--inch); border-radius: 3px; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; color: #2f6b25; }
+.ag-piede { display: flex; flex-direction: column; align-items: center; margin-top: .7rem; text-transform: uppercase; letter-spacing: .3em; font-size: .72rem; color: #e9dfc7; text-align: center; }
+@media (max-width: 640px) {
+  .ag-testa { grid-template-columns: auto 1fr; }
+  .ag-timbro { grid-column: 1 / -1; justify-self: end; margin-top: -.4rem; font-size: .95rem; }
+  .ag-logo { width: 3.4rem; }
+  .ag-sopra { letter-spacing: .3em; font-size: .8rem; }
+  .ag-sotto { letter-spacing: .18em; font-size: .65rem; }
+  .ag-dati, .ag-griglia { grid-template-columns: 1fr; }
+  .ag-piede { letter-spacing: .15em; }
+}
+
+/* Stampa delle schede: solo #stampa, una scheda per foglio A4 orizzontale */
+@media screen { #stampa { display: none; } }
+@media print { body:not(.in-stampa) #stampa { display: none; } }
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  body.in-stampa { background: #fff; display: block; min-height: 0; }
+  body.in-stampa > :not(#stampa) { display: none !important; }
+  #stampa .agente {
+    width: 297mm; height: 210mm; border-radius: 0; border-width: 3mm; padding: 7mm 9mm 5mm;
+    break-after: page; page-break-after: always; display: flex; flex-direction: column;
+  }
+  #stampa .agente:last-child { break-after: auto; page-break-after: auto; }
+  #stampa .agente::before { inset: 3mm; }
+  #stampa .agente::after { width: 34mm; height: 20mm; }
+  #stampa .ag-testa { margin-bottom: 4mm; gap: 6mm; }
+  #stampa .ag-logo { width: 30mm; }
+  #stampa .ag-sopra { font-size: 20pt; }
+  #stampa .ag-titolo { font-size: 50pt; }
+  #stampa .ag-sotto { font-size: 13pt; }
+  #stampa .ag-timbro { font-size: 22pt; padding: 2mm 4mm; }
+  #stampa .ag-carta { flex: 1; display: flex; flex-direction: column; padding: 4mm 5mm; }
+  #stampa .ag-campo { font-size: 13pt; }
+  #stampa .ag-campo b { font-size: 14pt; }
+  #stampa .ag-ic { width: 8mm; }
+  #stampa .ag-griglia { flex: 1; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4mm; }
+  #stampa .ag-intestazione { min-height: 11mm; }
+  #stampa .ag-intestazione h3 { font-size: 16pt; }
+  #stampa .ag-livello { font-size: 13pt; }
+  #stampa .ag-corpo { grid-template-columns: 16mm 1fr 12mm; gap: 4mm; padding: 3mm 4mm; }
+  #stampa .ag-obiettivo b { font-size: 12pt; }
+  #stampa .ag-obiettivo p { font-size: 12pt; }
+  #stampa .ag-casella { width: 11mm; height: 11mm; }
+  #stampa .ag-piede { font-size: 10pt; margin-top: 3mm; }
+}
+
+/* ── Scheda agente: dettagli "da dossier" ── */
+.ag-testa { position: relative; }
+.ag-testa::before { /* trama radar a puntini dietro l'intestazione */
+  content: ""; position: absolute; inset: -1rem -1rem -.4rem; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 78% 40%, transparent 0 18%, rgb(232 182 76 / .10) 18.3% 18.8%, transparent 19% 30%, rgb(232 182 76 / .08) 30.3% 30.8%, transparent 31%),
+    radial-gradient(rgb(232 182 76 / .16) 1px, transparent 1.3px) 0 0 / 9px 9px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 35%, #000 70%, transparent);
+}
+.ag-titolo { filter: drop-shadow(0 0 14px rgb(232 182 76 / .3)); }
+.ag-sotto { display: flex; align-items: center; justify-content: center; gap: .8em; }
+.ag-sotto::before, .ag-sotto::after { content: ""; height: 1px; flex: 0 1 3.5em; background: linear-gradient(90deg, transparent, var(--oro)); }
+.ag-sotto::after { transform: scaleX(-1); }
+.ag-logo { box-shadow: 0 0 0 4px rgb(232 182 76 / .15), 0 0 24px rgb(232 182 76 / .35); }
+
+/* timbro a inchiostro, con i bordi consumati */
+.ag-timbro {
+  position: relative; border-width: 4px; padding: .35rem .75rem .3rem; color: #f0c25a; border-color: #f0c25a;
+  text-shadow: 0 0 1px #f0c25a;
+  -webkit-mask-image: radial-gradient(circle at 20% 30%, #000 0 55%, transparent 56%), repeating-radial-gradient(circle at 70% 60%, #000 0 2px, rgb(0 0 0 / .55) 2px 3px);
+  -webkit-mask-composite: source-over;
+  mask-image: radial-gradient(circle at 20% 30%, #000 0 55%, transparent 56%), repeating-radial-gradient(circle at 70% 60%, #000 0 2px, rgb(0 0 0 / .55) 2px 3px);
+}
+
+/* carta: macchie e filigrana "CLASSIFICATO" */
+.ag-carta {
+  position: relative; isolation: isolate; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 15% 20%, rgb(190 160 100 / .18), transparent 40%),
+    radial-gradient(ellipse at 85% 85%, rgb(160 120 60 / .16), transparent 45%),
+    linear-gradient(180deg, #f3ecdc, #e9dfc8);
+}
+.ag-carta::before {
+  content: "CLASSIFICATO"; position: absolute; inset: 0; z-index: -1; display: grid; place-items: center;
+  font: 900 clamp(3rem, 14cqi, 9rem)/1 Georgia, serif; letter-spacing: .1em; color: rgb(20 18 23 / .045); transform: rotate(-14deg); pointer-events: none;
+}
+.ag-barre {
+  width: 4.5rem; height: 1.4rem; flex: none; opacity: .85;
+  background: repeating-linear-gradient(90deg, var(--inch) 0 2px, transparent 2px 3px, var(--inch) 3px 4px, transparent 4px 7px, var(--inch) 7px 10px, transparent 10px 11px);
+}
+
+/* riquadri missione: colore e stelle per difficoltà */
+.ag-missione { background: rgb(255 252 244 / .72); box-shadow: 0 2px 0 rgb(20 18 23 / .18); }
+.ag-intestazione h3 { display: flex; align-items: baseline; gap: .55rem; }
+.ag-pt { font-size: .72rem; letter-spacing: .05em; color: var(--oro-chiaro); border: 1px solid rgb(232 182 76 / .6); border-radius: 999px; padding: .02rem .45rem; font-weight: 700; }
+.ag-livello { gap: .4rem; }
+.ag-stelle { font-style: normal; letter-spacing: .05em; }
+.liv-media .ag-livello { background: linear-gradient(180deg, #f6b25a, #d9842a); }
+.liv-difficile .ag-livello { background: linear-gradient(180deg, #d9573f, #8e1f17); color: #fff4e0; }
+.liv-difficile { border-color: #5a1611; }
+.liv-difficile .ag-intestazione { background: linear-gradient(90deg, #141217 60%, #3a0f0b); }
+.ag-icona {
+  width: 3rem; aspect-ratio: 1; padding: .55rem; border-radius: 50%; border: 2px solid var(--oro);
+  background: radial-gradient(circle, #fffaf0, #efe2c2); box-shadow: inset 0 0 0 3px rgb(255 255 255 / .6);
+}
+.ag-corpo { grid-template-columns: 3rem 1fr auto; }
+.ag-spunta { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
+.ag-fatta { font-size: .62rem; letter-spacing: .15em; text-transform: uppercase; color: #5b5242; }
+
+/* piede con stelline agli angoli */
+.ag-piede { position: relative; padding: 0 2.5rem; }
+.ag-piede::before, .ag-piede::after { content: "✦"; position: absolute; top: 50%; transform: translateY(-50%); color: var(--oro); font-size: 1.3rem; letter-spacing: 0; }
+.ag-piede::before { left: .3rem; }
+.ag-piede::after { right: .3rem; }
+
+@media print {
+  #stampa .ag-pt { font-size: 9pt; }
+  #stampa .ag-icona { width: 16mm; padding: 3mm; }
+  #stampa .ag-barre { width: 26mm; height: 7mm; }
+  #stampa .ag-fatta { font-size: 7pt; }
+  #stampa .ag-carta::before { font-size: 90pt; }
+  #stampa .ag-piede::before, #stampa .ag-piede::after { font-size: 16pt; }
+}
+/* riquadri stretti a schermo: intestazione su una riga */
+.ag-intestazione h3 { white-space: nowrap; font-size: clamp(.85rem, 2.5cqi, 1.05rem); letter-spacing: .05em; padding-right: .3rem; }
+.ag-pt { white-space: nowrap; }
+.ag-livello { white-space: nowrap; font-size: clamp(.72rem, 2.1cqi, .9rem); padding-left: 1.3rem; padding-right: .6rem; }
+@media print {
+  #stampa .ag-intestazione h3 { font-size: 16pt; letter-spacing: .08em; }
+  #stampa .ag-livello { font-size: 13pt; padding: 0 4mm 0 8mm; }
+}
+/* scheda stretta (sito, telefono): missioni una sotto l'altra; il foglio A4 è largo e resta a 2 colonne */
+@container (max-width: 720px) { .ag-griglia { grid-template-columns: 1fr; } }

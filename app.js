@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni } from './calcoli.js?v=17'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js?v=21'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -349,10 +349,11 @@ $('cancella-account').onclick = () => {
 };
 
 // ── Organizzatori ──────────────────────────────────────────────────────────
-function riga(celle) {
+function riga(celle, etichette = []) {
   const tr = document.createElement('tr');
-  for (const c of celle) {
+  for (const [i, c] of celle.entries()) {
     const td = document.createElement('td');
+    if (etichette[i]) td.dataset.etichetta = etichette[i]; // su telefono la cella diventa «Allergie: …»
     if (c instanceof Node) td.append(c);
     else td.textContent = c ?? '';
     tr.append(td);
@@ -402,9 +403,11 @@ async function caricaOrganizzatori() {
         b.setAttribute('aria-label', `${testo} ${r.nome_cognome}`);
         azioni.append(b);
       }
-      const stato = Object.assign(document.createElement('span'), { className: 'etichetta ' + r.stato, textContent: STATI[r.stato] });
-      const tr = riga([r.nome_cognome, r.profili?.email, ETICHETTE[r.partecipa], stato, r.allergie, r.proposte, data(r.aggiornato_il), azioni]);
-      return tr;
+      const persona = elemento('div', '', 'persona');
+      persona.append(elemento('b', r.nome_cognome), elemento('small', r.profili?.email ?? ''));
+      const risposta = elemento('div', '', 'risposta');
+      risposta.append(elemento('span', ETICHETTE[r.partecipa]), elemento('span', STATI[r.stato], 'etichetta ' + r.stato));
+      return riga([persona, risposta, r.allergie, r.proposte, data(r.aggiornato_il), azioni], ['', '', 'Allergie', 'Proposte', 'Aggiornato', '']);
     })
   );
   const allergie = risp.filter((r) => r.stato === 'approvato' && r.partecipa !== 'no' && !NESSUNA.test(r.allergie.trim()));
@@ -541,23 +544,111 @@ async function caricaClassifica() {
   $('cl-vuota').hidden = !!righe.length;
 }
 
+// ── Schede «Operazione Capodanno» (a schermo in Le mie missioni, e da stampare per tutti) ──
+const ICONE_MISSIONE = [
+  // binocolo, fumetti, persone, trofeo: girano in quest'ordine come nella grafica di riferimento
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><circle cx="6.5" cy="15.5" r="4.3"/><circle cx="17.5" cy="15.5" r="4.3"/><path d="M3.5 13 6 4.5h3.2L10 12M20.5 13 18 4.5h-3.2L14 12M10 13.5h4"/></g></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-4 3.5V13H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M18 8h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-5a2 2 0 0 1-2-2v-1"/></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="7" r="3.6"/><circle cx="4.6" cy="9" r="2.6"/><circle cx="19.4" cy="9" r="2.6"/><path d="M5.5 21v-2.5A6.5 6.5 0 0 1 12 12a6.5 6.5 0 0 1 6.5 6.5V21Z"/><path d="M0 21v-1.8A4.6 4.6 0 0 1 4.6 14.6c.9 0 1.7.2 2.4.7A8 8 0 0 0 4 21Zm24 0v-1.8a4.6 4.6 0 0 0-4.6-4.6c-.9 0-1.7.2-2.4.7A8 8 0 0 1 20 21Z"/></g></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2h12v2h4v3a5 5 0 0 1-4.3 4.95A6 6 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1a6 6 0 0 1-4.7-3.95A5 5 0 0 1 2 7V4h4Zm0 4H4v1a3 3 0 0 0 2 2.83Zm12 0v3.83A3 3 0 0 0 20 7V6ZM6 21h12v1H6Z"/></svg>',
+];
+const ICONA_AGENTE =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="7" r="4.5"/><path d="M3 22v-2a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2Z"/></g></svg>';
+const ICONA_TESSERA =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm5 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm-4 9h8a4 4 0 0 0-8 0Zm10-8v1.8h6V10Zm0 3.6v1.8h6v-1.8Z"/><path fill="currentColor" d="M9 2h6v4H9Z"/></svg>';
+
+const STELLE = { FACILE: '★', MEDIA: '★★', DIFFICILE: '★★★' };
+const conSvg = (classe, svg) => Object.assign(elemento('span', '', classe), { innerHTML: svg }); // svg: costanti del codice, mai testo degli utenti
+
+// missioni: [{ titolo, descrizione, punti, completata }] (al massimo 4 per scheda)
+function schedaAgente({ nome, id, missioni, mostraFatte = false }) {
+  const s = elemento('article', '', 'agente');
+  const testa = elemento('header', '', 'ag-testa');
+  const logo = elemento('div', '', 'ag-logo');
+  logo.append(Object.assign(document.createElement('img'), { src: 'logo.svg', alt: '', width: 96, height: 96 }));
+  const titoli = elemento('div', '', 'ag-titoli');
+  titoli.append(elemento('p', 'Operazione', 'ag-sopra'), elemento('p', 'Capodanno', 'ag-titolo'), elemento('p', 'Agenti sotto copertura', 'ag-sotto'));
+  testa.append(logo, titoli, elemento('p', 'Top secret', 'ag-timbro'));
+
+  const carta = elemento('div', '', 'ag-carta');
+  const dati = elemento('div', '', 'ag-dati');
+  const campo = (svg, etichetta, valore) => {
+    const p = elemento('p', '', 'ag-campo');
+    p.append(conSvg('ag-ic', svg), elemento('span', etichetta, 'ag-etichetta'), elemento('b', valore));
+    return p;
+  };
+  const idCampo = campo(ICONA_TESSERA, 'ID agente:', id);
+  idCampo.append(elemento('span', '', 'ag-barre')); // codice a barre decorativo
+  dati.append(campo(ICONA_AGENTE, 'Nome in codice:', nome), idCampo);
+  const griglia = elemento('div', '', 'ag-griglia');
+  missioni.forEach((m, i) => {
+    const livello = difficolta(m.titolo, m.punti);
+    const box = elemento('section', '', `ag-missione ${livello ? 'liv-' + livello.toLowerCase() : ''}`);
+    const h = elemento('header', '', 'ag-intestazione');
+    const nomeMissione = elemento('h3', `Missione ${m.titolo}`);
+    if (m.punti != null) nomeMissione.append(elemento('small', `${m.punti} pt`, 'ag-pt'));
+    h.append(nomeMissione);
+    if (livello) {
+      const etichetta = elemento('span', '', 'ag-livello');
+      etichetta.append(elemento('span', STELLE[livello], 'ag-stelle'), livello);
+      h.append(etichetta);
+    }
+    const corpo = elemento('div', '', 'ag-corpo');
+    const obiettivo = elemento('div', '', 'ag-obiettivo');
+    obiettivo.append(elemento('b', 'Obiettivo:'), elemento('p', m.descrizione || m.titolo));
+    const fatta = mostraFatte && m.completata;
+    const casella = elemento('span', fatta ? '✓' : '', 'ag-casella');
+    casella.setAttribute('role', 'img');
+    casella.setAttribute('aria-label', fatta ? 'Completata' : 'Da fare');
+    const spunta = elemento('div', '', 'ag-spunta');
+    spunta.append(casella, elemento('span', 'Fatta', 'ag-fatta'));
+    corpo.append(conSvg('ag-icona', ICONE_MISSIONE[i % ICONE_MISSIONE.length]), obiettivo, spunta);
+    box.append(h, corpo);
+    griglia.append(box);
+  });
+  carta.append(dati, griglia);
+  const piede = elemento('footer', '', 'ag-piede');
+  piede.append(elemento('span', 'Completa tutte le missioni'), elemento('span', 'e scrivi il tuo nome nella storia della serata'));
+  s.append(testa, carta, piede);
+  return s;
+}
+
+const MISSIONI_PER_SCHEDA = 4;
+
 async function caricaMissioni() {
   await impostazioniPronte;
-  const mie = ok(await sb.from('assegnazioni').select('id, completata, missioni(titolo, descrizione, punti)').eq('user_id', utente.id).order('id'));
+  const [mie, io] = await Promise.all([
+    sb.from('assegnazioni').select('id, completata, missioni(titolo, descrizione, punti)').eq('user_id', utente.id).order('id').then(ok),
+    sb.from('risposte').select('nome_cognome').eq('user_id', utente.id).maybeSingle().then(ok),
+  ]);
+  const missioni = mie.map((a) => ({ ...a.missioni, completata: a.completata }));
   $('mm-elenco').replaceChildren(
-    ...(mie.length
-      ? mie.map((a) => {
-          const li = elemento('li', '', a.completata ? 'fatta' : '');
-          li.append(
-            elemento('h2', a.missioni.titolo),
-            elemento('p', a.missioni.descrizione),
-            elemento('p', `${a.completata ? '✅ Completata' : '🎯 Da fare'} · ${a.missioni.punti} punti`, 'nota')
-          );
-          return li;
-        })
-      : [elemento('li', 'Per ora nessuna missione: torna più tardi!')])
+    ...(missioni.length
+      ? aGruppi(missioni, MISSIONI_PER_SCHEDA).map((gruppo) =>
+          schedaAgente({ nome: io?.nome_cognome ?? utente.email, id: idAgente(utente.id), missioni: gruppo, mostraFatte: true })
+        )
+      : [elemento('p', 'Per ora nessuna missione: torna più tardi!', 'nota')])
   );
 }
+
+// Stampa: una pagina A4 orizzontale per ogni scheda (max 4 missioni), solo il contenitore #stampa.
+$('stampa-schede').onclick = () => {
+  const perId = new Map(gestione.missioni.map((m) => [m.id, m]));
+  const schede = gestione.persone.flatMap((p) => {
+    const missioni = gestione.assegnazioni.filter((a) => a.user_id === p.user_id).map((a) => perId.get(a.missione_id)).filter(Boolean);
+    return aGruppi(missioni, MISSIONI_PER_SCHEDA).map((gruppo) => schedaAgente({ nome: p.nome_cognome, id: idAgente(p.user_id), missioni: gruppo }));
+  });
+  if (!schede.length) return avviso('Nessuno ha ancora missioni assegnate: assegnale prima di stampare.', true);
+  $('stampa').replaceChildren(...schede);
+  document.body.classList.add('in-stampa');
+  print();
+};
+// niente «afterprint»: su iPhone arriva subito, prima che il foglio sia pronto, e la stampa uscirebbe vuota.
+// Le schede restano pronte (nascoste a schermo) finché si cambia pagina.
+addEventListener('hashchange', () => {
+  document.body.classList.remove('in-stampa');
+  $('stampa').replaceChildren();
+});
 
 // ── Missioni: gestione degli organizzatori ─────────────────────────────────
 let modificaId = null;

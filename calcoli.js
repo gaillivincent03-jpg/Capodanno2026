@@ -184,3 +184,21 @@ export function posizioni(righe) {
     return { ...r, pos };
   });
 }
+
+// ── Schede «Operazione Capodanno» ──
+// ID agente fisso ricavato dall'id dell'utente (uguale su carta e sul telefono). Decorativo: rari doppioni possibili.
+export function idAgente(userId) {
+  const n = parseInt(String(userId ?? '').replace(/-/g, '').slice(0, 8), 16) || 0;
+  return `AG-${String(n % 10000).padStart(4, '0')}`;
+}
+// Difficoltà dal codice del titolo (F/M/D), altrimenti dai punti (10/20/30); '' se non si capisce.
+export function difficolta(titolo, punti) {
+  const lettera = String(titolo ?? '').match(/^([FMD])\d/i)?.[1].toUpperCase();
+  return { F: 'FACILE', M: 'MEDIA', D: 'DIFFICILE' }[lettera] ?? { 10: 'FACILE', 20: 'MEDIA', 30: 'DIFFICILE' }[punti] ?? '';
+}
+// Divide un elenco in blocchi da `n` (una scheda per blocco).
+export function aGruppi(elenco, n) {
+  const gruppi = [];
+  for (let i = 0; i < elenco.length; i += n) gruppi.push(elenco.slice(i, i + n));
+  return gruppi;
+}
