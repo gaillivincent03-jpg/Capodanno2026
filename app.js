@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js?v=21'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js?v=22'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -632,7 +632,7 @@ async function caricaMissioni() {
 }
 
 // Stampa: una pagina A4 orizzontale per ogni scheda (max 4 missioni), solo il contenitore #stampa.
-$('stampa-schede').onclick = () => {
+$('stampa-schede').onclick = async () => {
   const perId = new Map(gestione.missioni.map((m) => [m.id, m]));
   const schede = gestione.persone.flatMap((p) => {
     const missioni = gestione.assegnazioni.filter((a) => a.user_id === p.user_id).map((a) => perId.get(a.missione_id)).filter(Boolean);
@@ -641,6 +641,7 @@ $('stampa-schede').onclick = () => {
   if (!schede.length) return avviso('Nessuno ha ancora missioni assegnate: assegnale prima di stampare.', true);
   $('stampa').replaceChildren(...schede);
   document.body.classList.add('in-stampa');
+  await Promise.all([...$('stampa').querySelectorAll('img')].map((i) => i.decode().catch(() => {}))); // senza attesa il logo esce vuoto
   print();
 };
 // niente «afterprint»: su iPhone arriva subito, prima che il foglio sia pronto, e la stampa uscirebbe vuota.
