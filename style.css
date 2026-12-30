@@ -455,3 +455,64 @@ p.etichetta { white-space: normal; margin: 0 0 .5rem; }
 }
 /* scheda stretta (sito, telefono): missioni una sotto l'altra; il foglio A4 è largo e resta a 2 colonne */
 @container (max-width: 720px) { .ag-griglia { grid-template-columns: 1fr; } }
+
+/* ── Carte da 5×7 cm (una missione per carta, 16 per foglio A4 verticale) ── */
+@page carte { size: A4 portrait; margin: 0; }
+@media print {
+  #stampa .foglio-carte {
+    page: carte; width: 210mm; height: 297mm; padding: 8.5mm 5mm; /* 4×4 carte = 200×280 mm, centrate */
+    display: grid; grid-template-columns: repeat(4, 50mm); grid-auto-rows: 70mm; align-content: start;
+    break-after: page; page-break-after: always; background: #fff;
+  }
+  #stampa .foglio-carte:last-child { break-after: auto; page-break-after: auto; }
+}
+.carta-m {
+  --inch: #141217;
+  width: 50mm; height: 70mm; overflow: hidden; display: flex; flex-direction: column; gap: 1.3mm;
+  padding: 2.6mm; color: var(--testo); position: relative;
+  background: radial-gradient(ellipse at 75% 0%, #2a2416 0%, #0e0d10 60%), #0e0d10;
+  box-shadow: inset 0 0 0 .5mm var(--oro), inset 0 0 0 1.1mm #0e0d10, inset 0 0 0 1.35mm rgb(232 182 76 / .5);
+  outline: .2mm dashed #9a9a9a; /* linea di taglio */
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.cm-testa { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1.6mm; position: relative; }
+.cm-logo { width: 10mm; aspect-ratio: 1; border-radius: 50%; border: .4mm solid var(--oro); overflow: hidden; box-shadow: 0 0 0 .6mm rgb(232 182 76 / .15); }
+.cm-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cm-titoli { min-width: 0; }
+.cm-titoli p { margin: 0; text-transform: uppercase; line-height: 1; }
+.cm-sopra { font-size: 5pt; letter-spacing: .35em; color: #f3efe6; }
+.cm-titolo {
+  font: 700 12pt/1 Georgia, "Times New Roman", serif; letter-spacing: .03em; margin-top: .6mm !important;
+  background: linear-gradient(180deg, #fff1c4, var(--oro) 55%, #a8781c); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.cm-timbro {
+  margin-right: auto; padding: .3mm 1mm; transform: rotate(-6deg);
+  border: .35mm double var(--oro); border-radius: .8mm; font: 800 4.6pt/1 Georgia, serif; color: var(--oro);
+  text-transform: uppercase; letter-spacing: .1em; white-space: nowrap;
+}
+.cm-agente {
+  display: grid; grid-template-columns: auto 1fr; gap: .2mm 1.4mm; align-items: baseline; margin-top: 1mm;
+  font-size: 5.5pt; text-transform: uppercase; letter-spacing: .08em;
+}
+.cm-agente span { color: var(--tenue); }
+.cm-agente b { color: var(--oro-chiaro); font-size: 7pt; letter-spacing: .02em; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cm-fascia {
+  display: flex; align-items: center; justify-content: space-between; gap: 1mm;
+  background: var(--inch); border: .3mm solid var(--oro); padding: .9mm 1.6mm; margin: 0 -.4mm;
+}
+.cm-fascia h3 { margin: 0; font-size: 8pt; letter-spacing: .08em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.cm-stelle { color: var(--oro); font-size: 7pt; letter-spacing: .05em; }
+.liv-difficile .cm-fascia { background: linear-gradient(90deg, #141217 55%, #3a0f0b); }
+.liv-difficile .cm-stelle { color: #ff8a6a; }
+.cm-obiettivo {
+  flex: 1; min-height: 0; overflow: hidden; position: relative;
+  background: linear-gradient(180deg, #f3ecdc, #e9dfc8); color: var(--inch); padding: 1.6mm 1.8mm; border-radius: .6mm;
+}
+.cm-icona { float: right; width: 6.5mm; height: 6.5mm; margin: 0 0 .8mm 1mm; padding: 1mm; border-radius: 50%; border: .3mm solid var(--oro); color: var(--inch); background: #fffaf0; display: flex; }
+.cm-icona svg { width: 100%; height: 100%; }
+.cm-obiettivo b { display: block; font-size: 5.5pt; letter-spacing: .14em; text-transform: uppercase; }
+.cm-obiettivo p { margin: .6mm 0 0; font-size: 7.5pt; line-height: 1.22; font-style: italic; overflow-wrap: break-word; }
+.cm-piede { display: flex; align-items: center; gap: 1.2mm; font-size: 5.5pt; text-transform: uppercase; letter-spacing: .12em; }
+.cm-pt { color: var(--oro-chiaro); font-weight: 700; font-size: 6.5pt; letter-spacing: .05em; }
+.cm-fatta { color: var(--tenue); }
+.cm-casella { width: 4mm; height: 4mm; border: .35mm solid var(--oro); border-radius: .4mm; }

@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js?v=22'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
+import { MEZZANOTTE, tempoMancante, quotaPerPersona, modificheAperte, conteggi, csv, puntiTotali, leggiCoordinate, dimensioniRidotte, assegnaBilanciate, leggiMissioni, leggiVoci, posizioni, idAgente, difficolta, aGruppi } from './calcoli.js?v=23'; // ?v=N: cambiarlo a ogni pubblicazione, così il browser non usa la copia vecchia
 
 const $ = (id) => document.getElementById(id);
 const configurato = !SUPABASE_URL.startsWith('INSERISCI');
@@ -631,18 +631,55 @@ async function caricaMissioni() {
   );
 }
 
-// Stampa: una pagina A4 orizzontale per ogni scheda (max 4 missioni), solo il contenitore #stampa.
-$('stampa-schede').onclick = async () => {
+// Carta da 5×7 cm: una missione per carta, 16 carte per foglio A4 verticale.
+function cartaMissione({ nome, id, missione: m, i }) {
+  const livello = difficolta(m.titolo, m.punti);
+  const c = elemento('article', '', `carta-m ${livello ? 'liv-' + livello.toLowerCase() : ''}`);
+  const testa = elemento('header', '', 'cm-testa');
+  const logo = elemento('div', '', 'cm-logo');
+  logo.append(Object.assign(document.createElement('img'), { src: 'logo.svg', alt: '', width: 48, height: 48 }));
+  const titoli = elemento('div', '', 'cm-titoli');
+  titoli.append(elemento('p', 'Operazione', 'cm-sopra'), elemento('p', 'Capodanno', 'cm-titolo'));
+  testa.append(logo, titoli);
+  const agente = elemento('div', '', 'cm-agente');
+  agente.append(elemento('span', 'Agente'), elemento('b', nome), elemento('span', 'ID'), elemento('b', id));
+  const fascia = elemento('div', '', 'cm-fascia');
+  fascia.append(elemento('h3', `Missione ${m.titolo}`));
+  if (livello) fascia.append(elemento('span', STELLE[livello], 'cm-stelle'));
+  const obiettivo = elemento('div', '', 'cm-obiettivo');
+  obiettivo.append(conSvg('cm-icona', ICONE_MISSIONE[i % ICONE_MISSIONE.length]), elemento('b', 'Obiettivo:'), elemento('p', m.descrizione || m.titolo));
+  const piede = elemento('footer', '', 'cm-piede');
+  piede.append(elemento('span', m.punti != null ? `${m.punti} pt` : '', 'cm-pt'), elemento('span', 'Top secret', 'cm-timbro'), elemento('span', 'Fatta', 'cm-fatta'), elemento('span', '', 'cm-casella'));
+  c.append(testa, agente, fascia, obiettivo, piede);
+  return c;
+}
+const CARTE_PER_FOGLIO = 16;
+
+function missioniDi(p) {
   const perId = new Map(gestione.missioni.map((m) => [m.id, m]));
-  const schede = gestione.persone.flatMap((p) => {
-    const missioni = gestione.assegnazioni.filter((a) => a.user_id === p.user_id).map((a) => perId.get(a.missione_id)).filter(Boolean);
-    return aGruppi(missioni, MISSIONI_PER_SCHEDA).map((gruppo) => schedaAgente({ nome: p.nome_cognome, id: idAgente(p.user_id), missioni: gruppo }));
-  });
-  if (!schede.length) return avviso('Nessuno ha ancora missioni assegnate: assegnale prima di stampare.', true);
-  $('stampa').replaceChildren(...schede);
+  return gestione.assegnazioni.filter((a) => a.user_id === p.user_id).map((a) => perId.get(a.missione_id)).filter(Boolean);
+}
+async function stampa(elementi) {
+  if (!elementi.length) return avviso('Nessuno ha ancora missioni assegnate: assegnale prima di stampare.', true);
+  $('stampa').replaceChildren(...elementi);
   document.body.classList.add('in-stampa');
   await Promise.all([...$('stampa').querySelectorAll('img')].map((i) => i.decode().catch(() => {}))); // senza attesa il logo esce vuoto
   print();
+}
+// Stampa: una pagina A4 orizzontale per ogni scheda (max 4 missioni), solo il contenitore #stampa.
+$('stampa-schede').onclick = () =>
+  stampa(gestione.persone.flatMap((p) =>
+    aGruppi(missioniDi(p), MISSIONI_PER_SCHEDA).map((gruppo) => schedaAgente({ nome: p.nome_cognome, id: idAgente(p.user_id), missioni: gruppo }))
+  ));
+$('stampa-carte').onclick = () => {
+  const carte = gestione.persone.flatMap((p) =>
+    missioniDi(p).map((missione, i) => cartaMissione({ nome: p.nome_cognome, id: idAgente(p.user_id), missione, i }))
+  );
+  stampa(aGruppi(carte, CARTE_PER_FOGLIO).map((gruppo) => {
+    const foglio = elemento('div', '', 'foglio-carte');
+    foglio.append(...gruppo);
+    return foglio;
+  }));
 };
 // niente «afterprint»: su iPhone arriva subito, prima che il foglio sia pronto, e la stampa uscirebbe vuota.
 // Le schede restano pronte (nascoste a schermo) finché si cambia pagina.
